@@ -12,8 +12,8 @@ export type FeePkg = {
   totalAmount: number;
 };
 
-const KEY = 'uba_fee_packages_v1';
-const KEY_ISL = 'uba_islamiyya_fee_v1';
+const KEY = 'sma_fee_packages_v1';
+const KEY_ISL = 'sma_islamiyya_fee_v1';
 
 export function seedPackages(): FeePkg[] {
   return DEFAULT_FEE_STRUCTURES.map((f, i) => ({
