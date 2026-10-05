@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Demo / early production: only server (Admin SDK or secured API) should write.
+    // Client SDK is not used for auth — custom JWT sessions on Next.js API routes.
+    // Lock down direct client access until Admin SDK is wired.
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Usman Bin Affan Academy">
+  <defs>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7E98A"/>
+      <stop offset="100%" stop-color="#E8C84A"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer dark green shield -->
+  <path fill="#0B3D2A" d="M256 24c72 24 136 32 192 40v168c0 112-80 192-192 256C144 424 64 344 64 232V64C120 56 184 48 256 24z"/>
+  <!-- White rim -->
+  <path fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round" d="M256 48c64 20 120 28 168 36v156c0 96-68 166-168 220C156 406 88 336 88 240V84C136 76 192 68 256 48z"/>
+  <!-- Inner yellow field -->
+  <path fill="url(#field)" d="M256 72c56 18 104 24 148 32v140c0 84-58 144-148 192C166 388 108 328 108 244V104C152 96 200 90 256 72z"/>
+  <!-- Title -->
+  <text x="256" y="130" text-anchor="middle" font-family="Arial Black, Helvetica, sans-serif" font-size="28" font-weight="900" fill="#0B3D2A">USMAN BIN AFFAN</text>
+  <text x="256" y="162" text-anchor="middle" font-family="Arial Black, Helvetica, sans-serif" font-size="32" font-weight="900" fill="#0B3D2A">ACADEMY</text>
+  <text x="256" y="186" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#0B5C2E" letter-spacing="1">BIRNIN-KEBBI, KEBBI STATE</text>
+  <!-- Open book -->
+  <path fill="#FFFFFF" stroke="#0B3D2A" stroke-width="8" stroke-linejoin="round" d="M160 250c32-16 64-16 96 0v88c-32-12-64-12-96 0v-88zm96 0c32 16 64 16 96 0v88c-32 12-64 12-96 0v-88z"/>
+  <path fill="none" stroke="#0B3D2A" stroke-width="6" d="M256 250v88"/>
+  <!-- Pencil -->
+  <g transform="translate(320 210) rotate(32)">
+    <rect x="-10" y="0" width="20" height="90" rx="3" fill="#FFFFFF" stroke="#0B3D2A" stroke-width="6"/>
+    <path d="M-10 90 L0 116 L10 90 Z" fill="#0B3D2A"/>
+    <rect x="-10" y="0" width="20" height="16" fill="#0B3D2A"/>
+    <path fill="#F5E76A" d="M-6 92 L0 108 L6 92 Z"/>
+  </g>
+  <!-- Motto ribbon -->
+  <path fill="#0B3D2A" d="M72 400c40 28 112 48 184 48s144-20 184-48c-16 28-80 56-184 56S88 428 72 400z"/>
+  <path fill="#0B3D2A" d="M48 388c8 4 20 8 28 12l8-20c-12-4-24-10-36-16l0 24zm416 0c-8 4-20 8-28 12l-8-20c12-4 24-10 36-16v24z"/>
+  <text x="256" y="444" text-anchor="middle" font-family="Arial Black, Helvetica, sans-serif" font-size="22" font-weight="800" fill="#FFFFFF" letter-spacing="1">KNOWLEDGE KEY TO FREEDOM</text>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Usman Bin Affan Academy">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7E27A"/>
+      <stop offset="100%" stop-color="#E8C84A"/>
+    </linearGradient>
+  </defs>
+  <path fill="#0B3D2A" d="M64 6c18 6 34 8 48 10v42c0 28-20 48-48 64C36 106 16 86 16 58V16C30 14 46 12 64 6z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="4" d="M64 12c16 5 30 7 42 9v39c0 24-17 42-42 56C39 102 22 84 22 60V21c12-2 26-4 42-9z"/>
+  <path fill="url(#gold)" d="M64 18c14 4 26 6 36 8v35c0 20-14 35-36 47C42 96 28 81 28 61V26c10-2 22-4 36-8z"/>
+  <path fill="#FFFFFF" stroke="#0B3D2A" stroke-width="2.5" d="M40 58c8-4 16-4 24 0v22c-8-3-16-3-24 0V58zm24 0c8 4 16 4 24 0v22c-8 3-16 3-24 0V58z"/>
+  <path fill="none" stroke="#0B3D2A" stroke-width="2" d="M64 58v22"/>
+  <g transform="translate(78 42) rotate(35)">
+    <rect x="-3" y="0" width="6" height="28" rx="1" fill="#FFFFFF" stroke="#0B3D2A" stroke-width="1.5"/>
+    <path d="M-3 28 L0 36 L3 28 Z" fill="#0B3D2A"/>
+    <rect x="-3" y="0" width="6" height="5" fill="#0B3D2A"/>
+  </g>
+</svg>

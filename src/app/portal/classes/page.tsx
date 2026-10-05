@@ -1,0 +1,307 @@
+'use client';
+import { useEffect, useState, FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { PortalShell } from '@/components/layout/PortalShell';
+import type { UserRole, ClassRecord, Section } from '@/types';
+import { School, Plus, Pencil, Trash2, X } from 'lucide-react';
+
+const SEED: ClassRecord[] = [
+  { id: 'c1', name: 'Nursery 1', section: 'conventional', level: 'nursery', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c2', name: 'Nursery 2', section: 'conventional', level: 'nursery', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c3', name: 'Nursery 3', section: 'conventional', level: 'nursery', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c4', name: 'Primary 1', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c5', name: 'Primary 2', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c6', name: 'Primary 3', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c7', name: 'Primary 4', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c8', name: 'Primary 5', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'i1', name: 'Islamiyya Junior', section: 'islamiyya', level: 'junior', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'i2', name: 'Islamiyya Senior', section: 'islamiyya', level: 'senior', classTeacher: '—', studentCount: 0, status: 'active' },
+];
+
+type TeacherOpt = { staffId: string; fullName: string; section?: string };
+
+function readUrlSection(): Section | null {
+  if (typeof window === 'undefined') return null;
+  const s = new URLSearchParams(window.location.search).get('section');
+  if (s === 'conventional' || s === 'islamiyya') return s;
+  return null;
+}
+
+export default function ClassesPage() {
+  const router = useRouter();
+  const [session, setSession] = useState<{ userId: string; role: UserRole; fullName: string; section?: Section } | null>(null);
+  const [classes, setClasses] = useState<ClassRecord[]>(SEED);
+  const [teachers, setTeachers] = useState<TeacherOpt[]>([]);
+  const [backend, setBackend] = useState('');
+  const [urlSection, setUrlSection] = useState<Section | null>(null);
+  const [show, setShow] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [level, setLevel] = useState('primary');
+  const [classSection, setClassSection] = useState<Section>('conventional');
+  const [classTeacher, setClassTeacher] = useState('');
+  const [status, setStatus] = useState<'active' | 'inactive'>('active');
+  const [msg, setMsg] = useState('');
+
+  const canManage = session && ['super_admin', 'school_admin'].includes(session.role);
+  const lockedSection = session?.section;
+  const viewSection: Section | 'all' = lockedSection || urlSection || 'all';
+
+  useEffect(() => {
+    setUrlSection(readUrlSection());
+    const id = setInterval(() => {
+      const s = readUrlSection();
+      setUrlSection((prev) => (prev !== s ? s : prev));
+    }, 400);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/auth/session')
+      .then((r) => r.json())
+      .then(async (d) => {
+        if (!d.authenticated) router.replace('/login');
+        else {
+          setSession(d);
+          if (d.section) setClassSection(d.section);
+          const [cres, tres] = await Promise.all([
+            fetch('/api/school-data?resource=classes'),
+            fetch('/api/school-data?resource=teachers'),
+          ]);
+          const cdata = await cres.json();
+          const tdata = await tres.json();
+          setBackend(cdata.backend || '');
+          if (Array.isArray(cdata.items) && cdata.items.length > 0) {
+            setClasses(cdata.items as ClassRecord[]);
+          } else if (['super_admin', 'school_admin'].includes(d.role)) {
+            await persist(SEED);
+            setClasses(SEED);
+          }
+          if (Array.isArray(tdata.items)) {
+            setTeachers(
+              tdata.items.map((t: any) => ({
+                staffId: t.staffId || t.id,
+                fullName: t.fullName,
+                section: t.section,
+              }))
+            );
+          }
+        }
+      })
+      .catch(() => router.replace('/login'));
+  }, [router]);
+
+  async function persist(list: ClassRecord[]) {
+    setClasses(list);
+    try {
+      const res = await fetch('/api/school-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resource: 'classes', items: list }),
+      });
+      const data = await res.json();
+      setBackend(data.backend || '');
+      if (!res.ok) setMsg(data.error || 'Could not save');
+      else {
+        setMsg(data.backend === 'firestore' ? 'Saved permanently' : 'Saved (check Firebase)');
+        setTimeout(() => setMsg(''), 2500);
+      }
+    } catch {
+      setMsg('Could not save');
+    }
+  }
+
+  if (!session) {
+    return <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-400">Loading...</div>;
+  }
+
+  if (!urlSection && !lockedSection) {
+    return (
+      <PortalShell role={session.role} fullName={session.fullName} userId={session.userId} title="Classes">
+        <div className="max-w-lg mx-auto space-y-4 py-10">
+          <p className="text-center text-slate-600">Choose a section</p>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <button type="button" onClick={() => { router.push('/portal/classes?section=conventional'); setUrlSection('conventional'); }} className="bg-white border rounded-xl p-6 text-left hover:border-school-navy">
+              <p className="font-bold text-school-navy text-lg">Conventional</p>
+            </button>
+            <button type="button" onClick={() => { router.push('/portal/classes?section=islamiyya'); setUrlSection('islamiyya'); }} className="bg-white border rounded-xl p-6 text-left hover:border-school-navy">
+              <p className="font-bold text-school-navy text-lg">Islamiyya</p>
+            </button>
+          </div>
+        </div>
+      </PortalShell>
+    );
+  }
+
+  let filtered = classes;
+  if (viewSection !== 'all') filtered = filtered.filter((c) => c.section === viewSection);
+
+  const teacherOptions = teachers.filter(
+    (t) => !viewSection || viewSection === 'all' || !t.section || t.section === viewSection || t.section === 'both'
+  );
+
+  const totalStudents = filtered.reduce((s, c) => s + (c.studentCount || 0), 0);
+
+  function openAdd() {
+    setEditId(null);
+    setName('');
+    setLevel(viewSection === 'islamiyya' ? 'junior' : 'primary');
+    setClassSection((viewSection === 'islamiyya' ? 'islamiyya' : 'conventional') as Section);
+    setClassTeacher('');
+    setStatus('active');
+    setShow(true);
+  }
+
+  function openEdit(c: ClassRecord) {
+    setEditId(c.id);
+    setName(c.name);
+    setLevel(c.level);
+    setClassSection(c.section);
+    setClassTeacher(c.classTeacher || '');
+    setStatus(c.status);
+    setShow(true);
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!canManage) return;
+    let next: ClassRecord[];
+    if (editId) {
+      next = classes.map((c) =>
+        c.id === editId
+          ? { ...c, name: name.trim(), level, section: classSection, classTeacher: classTeacher.trim() || undefined, status }
+          : c
+      );
+    } else {
+      next = [
+        ...classes,
+        {
+          id: 'c' + Date.now(),
+          name: name.trim(),
+          level,
+          section: classSection,
+          classTeacher: classTeacher.trim() || undefined,
+          studentCount: 0,
+          status,
+        },
+      ];
+    }
+    setShow(false);
+    await persist(next);
+  }
+
+  async function remove(id: string) {
+    if (!canManage || !confirm('Delete this class?')) return;
+    await persist(classes.filter((c) => c.id !== id));
+  }
+
+  return (
+    <PortalShell role={session.role} fullName={session.fullName} userId={session.userId} title={viewSection === 'islamiyya' ? 'Islamiyya classes' : 'Conventional classes'}>
+      <div className="space-y-4">
+        {msg && <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">{msg}</p>}
+        {backend && (
+          <p className="text-xs text-slate-400">
+            Storage: {backend === 'firestore' ? 'Permanent (Firestore)' : 'Temporary — check Firebase'}
+          </p>
+        )}
+        {!canManage && (
+          <p className="text-xs text-slate-500">View only — contact management to change classes.</p>
+        )}
+        <div className="flex flex-wrap gap-3 items-center justify-between">
+          <div className="bg-white rounded-xl border px-5 py-3 flex items-center gap-3">
+            <School className="text-school-navy" size={22} />
+            <div>
+              <p className="text-xs text-slate-500">Classes · Students</p>
+              <p className="text-xl font-bold text-school-navy">{filtered.length} · {totalStudents}</p>
+            </div>
+          </div>
+          {canManage && (
+            <button type="button" onClick={openAdd} className="inline-flex items-center gap-2 bg-school-navy text-white font-semibold px-4 py-2 rounded-lg text-sm">
+              <Plus size={18} /> Add class
+            </button>
+          )}
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((c) => (
+            <div key={c.id} className="bg-white rounded-xl border p-5">
+              <div className="flex justify-between items-start gap-2">
+                <h3 className="font-bold text-school-navy text-lg">{c.name}</h3>
+                <span className={`text-xs px-2 py-0.5 rounded-full capitalize ${c.section === 'islamiyya' ? 'bg-indigo-100 text-indigo-700' : 'bg-sky-100 text-sky-700'}`}>{c.section}</span>
+              </div>
+              <p className="text-sm text-slate-500 mt-1 capitalize">{c.level}</p>
+              <div className="mt-3 text-sm space-y-1">
+                <p><span className="text-slate-400">Class teacher:</span> {c.classTeacher || '—'}</p>
+                <p><span className="text-slate-400">Status:</span> <span className={c.status === 'active' ? 'text-green-700' : 'text-slate-500'}>{c.status}</span></p>
+              </div>
+              {canManage && (
+                <div className="mt-3 flex gap-2">
+                  <button type="button" onClick={() => openEdit(c)} className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 border rounded-md hover:bg-slate-50"><Pencil size={12} /> Edit</button>
+                  <button type="button" onClick={() => remove(c.id)} className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 border rounded-md hover:bg-red-50 text-red-600"><Trash2 size={12} /> Delete</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {show && canManage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setShow(false)} />
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <div className="flex justify-between">
+              <h2 className="font-bold text-school-navy text-lg">{editId ? 'Edit class' : 'Add class'}</h2>
+              <button type="button" onClick={() => setShow(false)}><X size={20} /></button>
+            </div>
+            <form onSubmit={save} className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium mb-1">Class name *</label>
+                <input required value={name} onChange={(e) => setName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Level</label>
+                  <select value={level} onChange={(e) => setLevel(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
+                    <option value="nursery">Nursery</option>
+                    <option value="primary">Primary</option>
+                    <option value="junior">Junior</option>
+                    <option value="senior">Senior</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Section</label>
+                  <select value={classSection} onChange={(e) => setClassSection(e.target.value as Section)} disabled={!!lockedSection} className="w-full border rounded-lg px-3 py-2 text-sm disabled:bg-slate-100">
+                    <option value="conventional">Conventional</option>
+                    <option value="islamiyya">Islamiyya</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Class teacher</label>
+                <select value={classTeacher} onChange={(e) => setClassTeacher(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
+                  <option value="">— Select teacher —</option>
+                  {teacherOptions.map((t) => (
+                    <option key={t.staffId} value={t.fullName}>{t.fullName} ({t.staffId})</option>
+                  ))}
+                </select>
+                {teacherOptions.length === 0 && (
+                  <p className="text-xs text-slate-400 mt-1">No teachers loaded yet — add teachers first.</p>
+                )}
+              </div>
+              {editId && (
+                <div>
+                  <label className="block text-sm font-medium mb-1">Status</label>
+                  <select value={status} onChange={(e) => setStatus(e.target.value as any)} className="w-full border rounded-lg px-3 py-2 text-sm">
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+              )}
+              <button type="submit" className="w-full bg-school-navy text-white rounded-lg py-2.5 text-sm font-semibold">Save</button>
+            </form>
+          </div>
+        </div>
+      )}
+    </PortalShell>
+  );
+}
