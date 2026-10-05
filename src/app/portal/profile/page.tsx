@@ -7,7 +7,7 @@ import type { UserRole } from '@/types';
 import { Camera, User } from 'lucide-react';
 
 function profileKey(userId: string) {
-  return 'uba_profile_' + userId;
+  return 'sma_profile_' + userId;
 }
 
 export default function ProfilePage() {
@@ -107,7 +107,6 @@ export default function ProfilePage() {
       setMsg('Could not save in this browser (storage full). Try a smaller image.');
     }
 
-    // Persist email on account so it can be used at login
     try {
       const res = await fetch('/api/auth/profile', {
         method: 'PATCH',
@@ -234,7 +233,7 @@ export default function ProfilePage() {
                 />
               </div>
               <div className="border-t pt-4 space-y-3">
-                <p className="text-sm font-semibold text-school-navy">Bank details</p>
+                <p className="text-sm font-semibold text-school-navy mb-0">Bank details</p>
                 <div>
                   <label className="block text-sm font-medium mb-1">Bank name</label>
                   <input

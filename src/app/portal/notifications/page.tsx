@@ -15,7 +15,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('uba_notif_seen', new Date().toISOString());
+      localStorage.setItem('sma_notif_seen', new Date().toISOString());
     } catch {}
 
     fetch('/api/auth/session')
