@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import type { SessionPayload, UserRole } from '@/types';
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || 'sarki-mudi-academy-dev-secret-change-in-production-2026');
-const SESSION_COOKIE = 'uba_session';
+const SESSION_COOKIE = 'sma_session';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 const SESSION_MAX_AGE_SHORT = 60 * 60 * 8;
 
