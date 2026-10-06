@@ -33,7 +33,8 @@ export default function ChangePasswordPage() {
     setOk('');
     setWarning('');
     if (newPassword.length < 6) {
-      setError('New password must be at least 6 characters');\n      return;
+      setError('New password must be at least 6 characters');
+      return;
     }
     if (newPassword !== confirmPassword) {
       setError('New password and confirmation do not match');
