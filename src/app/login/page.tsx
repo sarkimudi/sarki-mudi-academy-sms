@@ -1,12 +1,10 @@
 'use client';
 import { useState, FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Logo } from '@/components/Logo';
 import { Eye, EyeOff, LogIn, Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -24,17 +22,33 @@ export default function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: userId.trim(), password, staySignedIn }),
       });
-      const data = await res.json();
+      let data: {
+        error?: string;
+        role?: string;
+        mustChangePassword?: boolean;
+      } = {};
+      try {
+        data = await res.json();
+      } catch {
+        setError('Server returned an invalid response. Please try again.');
+        setLoading(false);
+        return;
+      }
       if (!res.ok) {
         setError(data.error || 'Account not found or incorrect password');
         setLoading(false);
         return;
       }
-      const role = data.role as string;
-      if (role === 'parent') router.push('/portal/parent');
-      else if (role === 'student') router.push('/portal/student');
-      else if (role === 'teacher') router.push('/portal/teacher');
-      else router.push('/portal/dashboard');
+      // Hard navigation avoids client router races after setting the session cookie
+      if (data.mustChangePassword) {
+        window.location.href = '/change-password';
+        return;
+      }
+      const role = data.role || '';
+      if (role === 'parent') window.location.href = '/portal/parent';
+      else if (role === 'student') window.location.href = '/portal/student';
+      else if (role === 'teacher') window.location.href = '/portal/teacher';
+      else window.location.href = '/portal/dashboard';
     } catch {
       setError('Unable to connect. Please check your internet and try again.');
       setLoading(false);
