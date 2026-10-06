@@ -33,12 +33,10 @@ export default function ChangePasswordPage() {
     setOk('');
     setWarning('');
     if (newPassword.length < 6) {
-      setError('New password must be at least 6 characters');
-      return;
+      setError('New password must be at least 6 characters'); return;
     }
     if (newPassword !== confirmPassword) {
-      setError('New password and confirmation do not match');
-      return;
+      setError('New password and confirmation do not match'); return;
     }
     setLoading(true);
     try {
@@ -49,8 +47,7 @@ export default function ChangePasswordPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Could not change password');
-        return;
+        setError(data.error || 'Could not change password'); return;
       }
       if (data.warning) setWarning(data.warning);
       setOk(data.message || 'Password updated successfully.');
