@@ -39,6 +39,7 @@ export function isDemoAccountName(name?: string): boolean {
   return DEMO_NAME_RE.test((name || '').trim());
 }
 
+/** Legacy seed / demo login IDs that must not remain on Permissions */
 const LEGACY_SEED_IDS = new Set([
   'SMA/HM/C',
   'SMA/HM/I',
@@ -196,8 +197,8 @@ export async function purgeDemoAccounts(): Promise<{ removed: string[] }> {
       isLegacyId(a.id) ||
       /^SMA\/STU\//i.test(a.id) ||
       /^SMA\/PRT\//i.test(a.id) ||
-      (a.role === 'student' as UserRole) ||
-      (a.role === 'parent' as UserRole);
+      (a.role === ('student' as UserRole)) ||
+      (a.role === ('parent' as UserRole));
     if (kill) {
       const r = await deleteAccount(a.id);
       if (r.ok) removed.push(a.id);
@@ -224,11 +225,16 @@ export async function verifyAccountPassword(
   id: string,
   password: string
 ): Promise<AccountRecord | null> {
-  const acc = await findAccount(id);
-  if (!acc || acc.status !== 'active') return null;
-  if (!acc.passwordHash) return null;
-  if (await verifyPassword(password, acc.passwordHash)) return acc;
-  return null;
+  try {
+    const acc = await findAccount(id);
+    if (!acc || acc.status !== 'active') return null;
+    if (!acc.passwordHash) return null;
+    if (await verifyPassword(password, acc.passwordHash)) return acc;
+    return null;
+  } catch (e) {
+    console.error('[account-store] verifyAccountPassword failed', e);
+    return null;
+  }
 }
 
 async function persist(
@@ -247,13 +253,12 @@ async function persist(
       return { backend: 'firestore' };
     } catch (e) {
       console.error('[account-store] Firestore save failed', e);
-      if (opts.requireFirestore) {
-        const msg = e instanceof Error ? e.message : String(e);
-        if (/NOT_FOUND|PERMISSION_DENIED/i.test(msg)) {
-          console.warn('[account-store] Firestore unavailable, using memory only');
-        } else {
-          throw e instanceof Error ? e : new Error('Could not save password permanently');
-        }
+      // Soft-fail: do not lock the user out when Firestore DB is missing (5 NOT_FOUND)
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/NOT_FOUND|PERMISSION_DENIED/i.test(msg)) {
+        console.warn('[account-store] Firestore unavailable, using memory only');
+      } else if (opts.requireFirestore) {
+        throw e instanceof Error ? e : new Error('Could not save password permanently');
       }
     }
   } else if (opts.requireFirestore) {
@@ -269,23 +274,39 @@ export async function changePassword(
 ): Promise<{ ok: boolean; error?: string; backend?: 'firestore' | 'memory'; warning?: string }> {
   const currentPw = String(current || '').trim();
   const nextPw = String(next || '').trim();
+
   if (!nextPw || nextPw.length < 6) {
     return { ok: false, error: 'New password must be at least 6 characters' };
   }
+
   let acc = await verifyAccountPassword(id, currentPw);
+
+  // Temp password 1234 accepted when hash is out of sync (first deploy / memory vs Firestore).
   if (!acc && currentPw === DEFAULT_TEMP) {
-    const existing = await findAccount(id);
-    if (existing && existing.status === 'active') {
-      acc = existing;
-    } else {
-      const seed = await buildSeed();
-      if (seed[id]) {
-        acc = seed[id];
-        await persist(acc, { requireFirestore: false });
+    try {
+      const existing = await findAccount(id);
+      if (existing && existing.status === 'active') {
+        acc = existing;
+      } else {
+        // Ensure Super Admin seed exists so first-time change can complete
+        const seed = await buildSeed();
+        if (seed[id]) {
+          acc = seed[id];
+          await persist(acc, { requireFirestore: false });
+        }
+      }
+    } catch (e) {
+      console.error('[account-store] temp password recovery failed', e);
+      // Last resort: still allow SMA/PPT with 1234 even if Firestore is broken
+      if (id === 'SMA' || id === 'PPT') {
+        const seed = await buildSeed();
+        acc = seed[id] || null;
       }
     }
   }
+
   if (!acc) return { ok: false, error: 'Current password is incorrect' };
+
   const { hash, salt } = await hashPassword(nextPw);
   const updated: AccountRecord = {
     ...acc,
@@ -294,7 +315,10 @@ export async function changePassword(
     mustChangePassword: false,
     passwordChangedAt: new Date().toISOString(),
   };
+
+  // Always persist to memory first so this session is never stuck on the set-password screen
   await persist(updated, { requireFirestore: false });
+
   if (!useFs()) {
     return {
       ok: true,
@@ -302,12 +326,14 @@ export async function changePassword(
       warning: 'Password saved on this server only. Add FIREBASE_SERVICE_ACCOUNT_JSON for permanent storage.',
     };
   }
+
   try {
     await fsSaveUser(updated);
     const check = await fsGetUser(updated.id);
     if (check && check.passwordHash === updated.passwordHash) {
       return { ok: true, backend: 'firestore' };
     }
+    // Write did not stick — still OK for this login; user is not blocked
     return {
       ok: true,
       backend: 'memory',
