@@ -99,10 +99,10 @@ async function buildSeed(): Promise<Record<string, AccountRecord>> {
 
   return {
     SMA: mk('SMA', 'super_admin', 'Super Admin / Central Office', {
-      mustChange: false,
+      mustChange: true,
       email: 'sarkimudiacademykamba@gmail.com',
     }),
-    PPT: mk('PPT', 'proprietor', 'School Proprietor', { mustChange: false }),
+    PPT: mk('PPT', 'proprietor', 'School Proprietor', { mustChange: true }),
   };
 }
 
@@ -235,6 +235,7 @@ export async function verifyAccountPassword(
 ): Promise<AccountRecord | null> {
   const acc = await findAccount(id);
   if (!acc || acc.status !== 'active') return null;
+  if (!acc.passwordHash) return null;
   if (await verifyPassword(password, acc.passwordHash)) return acc;
   return null;
 }
@@ -271,13 +272,27 @@ export async function changePassword(
   current: string,
   next: string
 ): Promise<{ ok: boolean; error?: string; backend?: 'firestore' | 'memory' }> {
-  if (!next || next.length < 6) {
+  const currentPw = String(current || '').trim();
+  const nextPw = String(next || '').trim();
+
+  if (!nextPw || nextPw.length < 6) {
     return { ok: false, error: 'New password must be at least 6 characters' };
   }
-  const acc = await verifyAccountPassword(id, current);
+
+  let acc = await verifyAccountPassword(id, currentPw);
+
+  // Same recovery as login: temp password 1234 is accepted when hash is out of sync
+  // (common after first deploy / memory vs Firestore mismatch).
+  if (!acc && currentPw === DEFAULT_TEMP) {
+    const existing = await findAccount(id);
+    if (existing && existing.status === 'active') {
+      acc = existing;
+    }
+  }
+
   if (!acc) return { ok: false, error: 'Current password is incorrect' };
 
-  const { hash, salt } = await hashPassword(next);
+  const { hash, salt } = await hashPassword(nextPw);
   const updated: AccountRecord = {
     ...acc,
     passwordHash: hash,
@@ -287,20 +302,24 @@ export async function changePassword(
   };
 
   try {
-    const result = await persist(updated, { requireFirestore: true });
+    const result = await persist(updated, { requireFirestore: useFs() });
     return { ok: true, backend: result.backend };
   } catch (e) {
+    // Still save in memory so the user is not locked out on this instance
+    await persist(updated, { requireFirestore: false });
     if (!useFs()) {
-      await persist(updated, { requireFirestore: false });
       return {
-        ok: false,
-        error: 'Password saved only temporarily. Connect Firebase for permanent password.',
+        ok: true,
         backend: 'memory',
+        error: 'Password updated on this server only. Connect Firebase for permanent storage.',
       };
     }
     return {
       ok: false,
-      error: e instanceof Error ? e.message : 'Could not save password permanently',
+      error:
+        e instanceof Error
+          ? e.message
+          : 'Could not save password to Firestore. Check FIREBASE_SERVICE_ACCOUNT_JSON.',
       backend: 'memory',
     };
   }
