@@ -71,7 +71,9 @@ export default function ChangePasswordPage() {
         </div>
         {error && <div className="bg-red-50 text-red-700 text-sm rounded-lg px-3 py-2">{error}</div>}
         {ok && <div className="bg-green-50 text-green-700 text-sm rounded-lg px-3 py-2">{ok}</div>}
-        {warning && !error && <div className="bg-amber-50 text-amber-800 text-sm rounded-lg px-3 py-2">{warning}</div>}
+        {warning && !error && (
+          <div className="bg-amber-50 text-amber-800 text-sm rounded-lg px-3 py-2">{warning}</div>
+        )}
         <div>
           <label className="text-xs text-slate-500">Current / temporary password</label>
           <input
