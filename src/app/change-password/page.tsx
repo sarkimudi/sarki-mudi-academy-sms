@@ -13,6 +13,7 @@ export default function ChangePasswordPage() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
+  const [warning, setWarning] = useState('');
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState('');
 
@@ -30,9 +31,9 @@ export default function ChangePasswordPage() {
     e.preventDefault();
     setError('');
     setOk('');
+    setWarning('');
     if (newPassword.length < 6) {
-      setError('New password must be at least 6 characters');
-      return;
+      setError('New password must be at least 6 characters');\n      return;
     }
     if (newPassword !== confirmPassword) {
       setError('New password and confirmation do not match');
@@ -50,8 +51,9 @@ export default function ChangePasswordPage() {
         setError(data.error || 'Could not change password');
         return;
       }
-      setOk('Password updated successfully.');
-      setTimeout(() => router.replace('/portal/dashboard'), 800);
+      if (data.warning) setWarning(data.warning);
+      setOk(data.message || 'Password updated successfully.');
+      setTimeout(() => router.replace('/portal/dashboard'), data.warning ? 2500 : 800);
     } finally {
       setLoading(false);
     }
@@ -69,6 +71,7 @@ export default function ChangePasswordPage() {
         </div>
         {error && <div className="bg-red-50 text-red-700 text-sm rounded-lg px-3 py-2">{error}</div>}
         {ok && <div className="bg-green-50 text-green-700 text-sm rounded-lg px-3 py-2">{ok}</div>}
+        {warning && !error && <div className="bg-amber-50 text-amber-800 text-sm rounded-lg px-3 py-2">{warning}</div>}
         <div>
           <label className="text-xs text-slate-500">Current / temporary password</label>
           <input
