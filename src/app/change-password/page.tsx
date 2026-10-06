@@ -51,7 +51,11 @@ export default function ChangePasswordPage() {
       }
       if (data.warning) setWarning(data.warning);
       setOk(data.message || 'Password updated successfully.');
-      setTimeout(() => router.replace('/portal/dashboard'), data.warning ? 2500 : 800);
+      // Hard navigate so portal never hits a client router race after cookie refresh
+      const delay = data.warning ? 2200 : 600;
+      setTimeout(() => {
+        window.location.href = '/portal/dashboard';
+      }, delay);
     } finally {
       setLoading(false);
     }
