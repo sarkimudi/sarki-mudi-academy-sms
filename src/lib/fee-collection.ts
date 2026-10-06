@@ -145,32 +145,86 @@ export function resolveFormFee(
   return def ? formFeeFromPackage(def as FeePkg) : 0;
 }
 
+type SectionBucket = {
+  expected: number;
+  collected: number;
+  outstanding: number;
+  students: number;
+  formFees: number;
+};
+
+function emptyBucket(): SectionBucket {
+  return { expected: 0, collected: 0, outstanding: 0, students: 0, formFees: 0 };
+}
+
+/**
+ * Dashboard expects: { byClass, conventional, islamiyya, school }
+ * Each section bucket: expected, collected, outstanding, students, formFees
+ */
 export function computeFeeSummary(
   students: StudentLike[],
   payments: PaymentLike[],
   packages: FeePkg[],
   islamiyyaFee = ISLAMIYYA_FLAT_FEE
 ) {
-  let expected = 0;
-  let collected = 0;
-  let formExpected = 0;
+  const conventional = emptyBucket();
+  const islamiyya = emptyBucket();
+  const byClass: { className: string; section: string; expected: number; collected: number; outstanding: number; students: number }[] = [];
+
+  const classMap = new Map<string, { className: string; section: string; expected: number; collected: number; students: number }>();
+
   for (const s of students) {
     if (s.status === 'inactive' || s.status === 'withdrawn') continue;
-    const cls = s.conventionalClass || s.className || '';
     const sec = (s.section === 'islamiyya' ? 'islamiyya' : 'conventional') as 'conventional' | 'islamiyya';
+    const cls =
+      sec === 'islamiyya'
+        ? s.islamiyyaClass || s.className || ''
+        : s.conventionalClass || s.className || '';
     const cat = s.category === 'fresh_intake' ? 'fresh_intake' : 'returning';
-    expected += resolveFeeAmount(cls, sec, cat, packages, islamiyyaFee);
-    formExpected += resolveFormFee(cls, sec, cat, packages);
+    const tuition = resolveFeeAmount(cls, sec, cat, packages, islamiyyaFee);
+    const form = resolveFormFee(cls, sec, cat, packages);
+    const bucket = sec === 'islamiyya' ? islamiyya : conventional;
+    bucket.expected += tuition + form;
+    bucket.formFees += form;
+    bucket.students += 1;
+
+    const key = `${sec}::${cls || 'Unassigned'}`;
+    const row = classMap.get(key) || { className: cls || 'Unassigned', section: sec, expected: 0, collected: 0, students: 0 };
+    row.expected += tuition + form;
+    row.students += 1;
+    classMap.set(key, row);
   }
+
   for (const p of payments) {
-    collected += Number(p.amount) || 0;
+    const amt = Number(p.amount) || 0;
+    const sec = p.section === 'islamiyya' ? 'islamiyya' : 'conventional';
+    if (sec === 'islamiyya') islamiyya.collected += amt;
+    else conventional.collected += amt;
   }
-  return {
-    expected: expected + formExpected,
-    collected,
-    outstanding: Math.max(0, expected + formExpected - collected),
-    formExpected,
+
+  conventional.outstanding = Math.max(0, conventional.expected - conventional.collected);
+  islamiyya.outstanding = Math.max(0, islamiyya.expected - islamiyya.collected);
+
+  for (const row of classMap.values()) {
+    byClass.push({
+      className: row.className,
+      section: row.section,
+      expected: row.expected,
+      collected: row.collected,
+      outstanding: Math.max(0, row.expected - row.collected),
+      students: row.students,
+    });
+  }
+
+  const school: SectionBucket = {
+    expected: conventional.expected + islamiyya.expected,
+    collected: conventional.collected + islamiyya.collected,
+    outstanding: conventional.outstanding + islamiyya.outstanding,
+    students: conventional.students + islamiyya.students,
+    formFees: conventional.formFees + islamiyya.formFees,
   };
+
+  return { byClass, conventional, islamiyya, school };
 }
 
 export function defaultPackages(): FeePkg[] {
