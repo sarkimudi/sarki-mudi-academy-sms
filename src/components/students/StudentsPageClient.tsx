@@ -21,6 +21,13 @@ function inClass(s: S, cn: string, view: Section | 'all') {
   return s.className === cn || s.conventionalClass === cn || s.islamiyyaClass === cn;
 }
 
+function withTimeout<T>(p: Promise<T>, ms = 10000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
 export function StudentsPageClient() {
   const router = useRouter();
   const [urlSection, setUrlSection] = useState<Section | null>(null);
@@ -64,9 +71,67 @@ export function StudentsPageClient() {
 
   const saveOne = useCallback(async (item: S, isNew: boolean) => {
     const body = isNew ? { resource: 'students', action: 'add', item } : { resource: 'students', action: 'update', id: item.id, item };
-    const res = await fetch('/api/school-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await withTimeout(fetch('/api/school-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Save failed');
   }, []);
+
+  function openAdd() {
+    setEditId(null);
+    setFullName('');
+    setGender('male');
+    setCategory('fresh_intake');
+    setStatus('active');
+    setParentName('');
+    setPhone('');
+    setDateOfBirth('');
+    setAddress('');
+    setPhotoUrl('');
+    setPhotoPreview('');
+    const sec = locked || (view === 'islamiyya' ? 'islamiyya' : view === 'conventional' ? 'conventional' : section) || 'conventional';
+    setSection(sec);
+    if (selectedClass) {
+      if (sec === 'islamiyya' || view === 'islamiyya') {
+        setIslClass(selectedClass);
+        setConvClass('');
+      } else if (sec === 'both') {
+        setConvClass(selectedClass);
+        setIslClass(selectedClass);
+      } else {
+        setConvClass(selectedClass);
+        setIslClass('');
+      }
+    } else {
+      setConvClass('');
+      setIslClass('');
+    }
+    setShow(true);
+  }
+
+  function openEdit(s: S) {
+    setEditId(s.id);
+    setFullName(s.fullName);
+    setGender(s.gender);
+    setCategory(s.category || 'fresh_intake');
+    const sec = s.section || 'conventional';
+    setSection(sec);
+    let cc = s.conventionalClass || '';
+    let ic = s.islamiyyaClass || '';
+    if (!cc && !ic && s.className && s.className !== '—') {
+      if (sec === 'islamiyya') ic = s.className;
+      else if (sec === 'both') { cc = s.className; ic = s.className; }
+      else cc = s.className;
+    }
+    setConvClass(cc);
+    setIslClass(ic);
+    setStatus(s.status || 'active');
+    setParentName(s.parentName || '');
+    setPhone(s.phone || s.parentPhone || '');
+    setDateOfBirth(s.dateOfBirth || '');
+    setAddress(s.address || '');
+    setPhotoUrl(s.photoUrl || '');
+    setPhotoPreview(s.photoUrl || '');
+    setShow(true);
+  }
 
   useEffect(() => {
     const s = new URLSearchParams(window.location.search).get('section');
@@ -75,10 +140,13 @@ export function StudentsPageClient() {
   useEffect(() => { setSelectedIds(new Set()); }, [selectedClass, search]);
 
   useEffect(() => {
-    fetch('/api/auth/session').then(r => r.json()).then(async d => {
+    withTimeout(fetch('/api/auth/session')).then(r => r.json()).then(async d => {
       if (!d.authenticated) return router.replace('/login');
       setSession(d);
-      const [sRes, cRes] = await Promise.all([fetch('/api/school-data?resource=students'), fetch('/api/school-data?resource=classes')]);
+      const [sRes, cRes] = await Promise.all([
+        withTimeout(fetch('/api/school-data?resource=students')),
+        withTimeout(fetch('/api/school-data?resource=classes')),
+      ]);
       const sData = await sRes.json(); const cData = await cRes.json();
       const conv: string[] = []; const isl: string[] = [];
       for (const c of cData.items || []) {
@@ -127,19 +195,23 @@ export function StudentsPageClient() {
 
   async function save(e: FormEvent) {
     e.preventDefault(); if (!fullName.trim()) return;
-    let sec = locked || section; let cc = convClass; let ic = islClass;
+    let sec = locked || section; let cc = convClass.trim(); let ic = islClass.trim();
     if (sec === 'conventional') ic = ''; if (sec === 'islamiyya') cc = '';
-    const primary = sec === 'islamiyya' ? ic || '' : sec === 'both' ? cc || ic || '' : cc || '';
+    const primary = sec === 'islamiyya' ? ic : sec === 'both' ? (cc || ic) : cc;
+    if (!primary) {
+      setMsg('Select a class before saving');
+      return;
+    }
     setSaving(true);
     try {
       if (editId) {
         const prev = students.find(s => s.id === editId)!;
-        const u: S = { ...prev, fullName: fullName.trim(), gender, category, section: sec, status, className: primary || '—', conventionalClass: sec === 'conventional' || sec === 'both' ? cc || undefined : undefined, islamiyyaClass: sec === 'islamiyya' || sec === 'both' ? ic || undefined : undefined, parentName: parentName || undefined, phone: phone || undefined, parentPhone: phone || undefined, dateOfBirth: dateOfBirth || undefined, address: address || undefined, photoUrl: photoUrl || undefined };
+        const u: S = { ...prev, fullName: fullName.trim(), gender, category, section: sec, status, className: primary, conventionalClass: sec === 'conventional' || sec === 'both' ? cc || undefined : undefined, islamiyyaClass: sec === 'islamiyya' || sec === 'both' ? ic || undefined : undefined, parentName: parentName || undefined, phone: phone || undefined, parentPhone: phone || undefined, dateOfBirth: dateOfBirth || undefined, address: address || undefined, photoUrl: photoUrl || undefined };
         await saveOne(u, false); setStudents(p => p.map(s => s.id === editId ? u : s));
       } else {
         const used = new Set<number>(); for (const s of students) { const m = String(s.admissionNumber || '').match(/\/(\d+)$/); if (m) used.add(+m[1]); }
         let n = 1; while (used.has(n)) n++; const adm = `SMA/STU/${String(n).padStart(4, '0')}`;
-        const created: S = { id: adm, admissionNumber: adm, admissionDate: new Date().toISOString().slice(0, 10), status: 'active', fullName: fullName.trim(), gender, category, section: sec, className: primary || '—', conventionalClass: sec === 'conventional' || sec === 'both' ? cc || undefined : undefined, islamiyyaClass: sec === 'islamiyya' || sec === 'both' ? ic || undefined : undefined, parentName: parentName || undefined, phone: phone || undefined, dateOfBirth: dateOfBirth || undefined, address: address || undefined, photoUrl: photoUrl || undefined };
+        const created: S = { id: adm, admissionNumber: adm, admissionDate: new Date().toISOString().slice(0, 10), status: 'active', fullName: fullName.trim(), gender, category, section: sec, className: primary, conventionalClass: sec === 'conventional' || sec === 'both' ? cc || undefined : undefined, islamiyyaClass: sec === 'islamiyya' || sec === 'both' ? ic || undefined : undefined, parentName: parentName || undefined, phone: phone || undefined, dateOfBirth: dateOfBirth || undefined, address: address || undefined, photoUrl: photoUrl || undefined };
         await saveOne(created, true); setStudents(p => [created, ...p]);
       }
       setMsg('Saved'); setShow(false);
@@ -167,7 +239,7 @@ export function StudentsPageClient() {
           <>
             <div className="flex flex-wrap gap-2 justify-between">
               {!locked && <button type="button" onClick={() => { router.push('/portal/students'); setUrlSection(null); }} className="text-sm text-slate-500 flex items-center gap-1"><ChevronLeft size={16} /> Sections</button>}
-              <div className="flex gap-2 ml-auto">{canImport && <StudentImportButton />}{canManage && <button type="button" onClick={() => { setEditId(null); setFullName(''); setGender('male'); setShow(true); }} className="bg-school-navy text-white px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"><Plus size={16} /> Add</button>}</div>
+              <div className="flex gap-2 ml-auto">{canImport && <StudentImportButton />}{canManage && <button type="button" onClick={openAdd} className="bg-school-navy text-white px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"><Plus size={16} /> Add</button>}</div>
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {classList.map(c => <button key={c} type="button" onClick={() => setSelectedClass(c)} className="bg-white border rounded-xl p-4 text-left"><p className="font-semibold text-school-navy">{c}</p><p className="text-sm text-slate-500">{counts[c] || 0} students</p></button>)}
@@ -177,7 +249,7 @@ export function StudentsPageClient() {
           <>
             <div className="flex flex-wrap gap-2 items-center justify-between">
               <button type="button" onClick={() => setSelectedClass(null)} className="text-sm text-slate-500 flex items-center gap-1"><ChevronLeft size={16} /> Classes</button>
-              <div className="flex gap-2">{canImport && <StudentImportButton />}{canManage && <button type="button" onClick={() => { setEditId(null); setFullName(''); setShow(true); }} className="bg-school-navy text-white px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"><Plus size={16} /> Add</button>}</div>
+              <div className="flex gap-2">{canImport && <StudentImportButton />}{canManage && <button type="button" onClick={openAdd} className="bg-school-navy text-white px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"><Plus size={16} /> Add</button>}</div>
             </div>
             <h2 className="text-lg font-semibold">{selectedClass}</h2>
             <div className="flex flex-wrap gap-2 items-center justify-between">
@@ -207,7 +279,7 @@ export function StudentsPageClient() {
                       <td className="px-3 py-2 capitalize">{s.gender}</td>
                       <td className="px-3 py-2 capitalize">{s.section || '—'}</td>
                       {canManage && <td className="px-3 py-2"><div className="flex gap-1">
-                        <button type="button" onClick={() => { setEditId(s.id); setFullName(s.fullName); setGender(s.gender); setCategory(s.category || 'fresh_intake'); setSection(s.section || 'conventional'); setConvClass(s.conventionalClass || ''); setIslClass(s.islamiyyaClass || ''); setStatus(s.status || 'active'); setParentName(s.parentName || ''); setPhone(s.phone || s.parentPhone || ''); setDateOfBirth(s.dateOfBirth || ''); setAddress(s.address || ''); setPhotoUrl(s.photoUrl || ''); setPhotoPreview(s.photoUrl || ''); setShow(true); }} className="p-1 text-slate-500"><Pencil size={14} /></button>
+                        <button type="button" onClick={() => openEdit(s)} className="p-1 text-slate-500"><Pencil size={14} /></button>
                         <button type="button" onClick={() => setIdCards([s])} className="p-1 text-slate-500" title="ID card"><Printer size={14} /></button>
                         {!isTeacher && <button type="button" onClick={async () => { if (!confirm(`Remove ${s.fullName}?`)) return; await fetch('/api/school-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ resource: 'students', action: 'delete', id: s.id }) }); setStudents(p => p.filter(x => x.id !== s.id)); }} className="p-1 text-slate-500"><Trash2 size={14} /></button>}
                       </div></td>}
@@ -231,41 +303,38 @@ export function StudentsPageClient() {
               <select value={bIsl} onChange={e => setBIsl(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="">Isl class — keep</option>{classNames.islamiyya.map(c => <option key={c} value={c}>{c}</option>)}</select>
               <div className="grid grid-cols-2 gap-2">
                 <select value={bGender} onChange={e => setBGender(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="">Gender — keep</option><option value="male">Male</option><option value="female">Female</option></select>
-                <select value={bStatus} onChange={e => setBStatus(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="">Status — keep</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="graduated">Graduated</option></select>
+                <select value={bStatus} onChange={e => setBStatus(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="">Status — keep</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
               </div>
-              <button type="button" disabled={bulkSaving} onClick={applyBulk} className="w-full bg-school-navy text-white py-2 rounded-lg text-sm font-semibold">{bulkSaving ? 'Saving…' : 'Save all'}</button>
+              <button type="button" disabled={bulkSaving} onClick={applyBulk} className="w-full bg-school-navy text-white py-2 rounded-lg text-sm font-semibold">{bulkSaving ? 'Saving…' : 'Apply'}</button>
             </div>
           </div>
         )}
 
         {show && (
-          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 space-y-3">
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 my-4">
               <div className="flex justify-between"><h3 className="font-semibold">{editId ? 'Edit student' : 'Add student'}</h3><button type="button" onClick={() => setShow(false)}><X size={18} /></button></div>
               <form onSubmit={save} className="space-y-3">
-                <input required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name *" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                <input required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full border rounded-lg px-3 py-2 text-sm" />
                 <div className="grid grid-cols-2 gap-2">
                   <select value={gender} onChange={e => setGender(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="male">Male</option><option value="female">Female</option></select>
                   <select value={category} onChange={e => setCategory(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="fresh_intake">New intake</option><option value="returning">Returning</option></select>
                 </div>
-                <select value={section} onChange={e => setSection(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="conventional">Conventional</option><option value="islamiyya">Islamiyya</option><option value="both">Both</option></select>
+                {!locked && (
+                  <select value={section} onChange={e => setSection(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
+                    <option value="conventional">Conventional</option>
+                    <option value="islamiyya">Islamiyya</option>
+                    <option value="both">Both</option>
+                  </select>
+                )}
                 {(section === 'conventional' || section === 'both') && <select value={convClass} onChange={e => setConvClass(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="">Conv class</option>{classNames.conventional.map(c => <option key={c} value={c}>{c}</option>)}</select>}
                 {(section === 'islamiyya' || section === 'both') && <select value={islClass} onChange={e => setIslClass(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="">Isl class</option>{classNames.islamiyya.map(c => <option key={c} value={c}>{c}</option>)}</select>}
-                <div className="grid grid-cols-2 gap-2">
-                  <select value={status} onChange={e => setStatus(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option><option value="graduated">Graduated</option><option value="transferred">Transferred</option></select>
-                  <input type="date" value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} className="border rounded-lg px-3 py-2 text-sm" />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Parent name" className="border rounded-lg px-3 py-2 text-sm" />
-                  <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone" className="border rounded-lg px-3 py-2 text-sm" />
-                </div>
+                <select value={status} onChange={e => setStatus(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+                <input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Parent name" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                <input type="date" value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
                 <input value={address} onChange={e => setAddress(e.target.value)} placeholder="Address" className="w-full border rounded-lg px-3 py-2 text-sm" />
-                <div>
-                  <label className="text-xs text-slate-500">Photo</label>
-                  <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (!f?.type.startsWith('image/')) return; const r = new FileReader(); r.onload = () => { const d = String(r.result || ''); setPhotoPreview(d); setPhotoUrl(d); }; r.readAsDataURL(f); }} className="w-full text-sm" />
-                  {photoPreview && <img src={photoPreview} alt="" className="mt-2 h-20 w-20 object-cover rounded-lg border" />}
-                </div>
-                <button type="submit" disabled={saving} className="w-full bg-school-navy text-white py-2.5 rounded-lg text-sm">{saving ? 'Saving…' : 'Save'}</button>
+                <button type="submit" disabled={saving} className="w-full bg-school-navy text-white py-2 rounded-lg text-sm font-semibold">{saving ? 'Saving…' : 'Save'}</button>
               </form>
             </div>
           </div>
