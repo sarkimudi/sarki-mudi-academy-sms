@@ -30,7 +30,7 @@ function idsMatch(a: string, b: string): boolean {
 
 function isManagementStyleId(id: string): boolean {
   const u = id.toUpperCase().replace(/\//g, '');
-  return /^(HMC|HMI|ADM\d*|ACC\d*|MSQ\d*|SCT\d*|NAN\d*|MGT\d*)$/.test(u);
+  return /^(HMC|HMI|ADM\d*|ACC\d*|EXM\d*|MSQ\d*|SCT\d*|NAN\d*|MGT\d*)$/.test(u);
 }
 
 /** Prefer Teachers list for STF IDs; management uses HMC/ADM/… */
@@ -75,6 +75,7 @@ async function resolveSchoolPerson(
           job.includes('head') ||
           job === 'admin' ||
           job === 'accountant' ||
+          job === 'examiner' ||
           job === 'nanny' ||
           job === 'security' ||
           job === 'mosque_care'
@@ -85,6 +86,7 @@ async function resolveSchoolPerson(
       const job = String(s.jobRole || s.role || '').toLowerCase();
       let role: UserRole = 'staff_admin';
       if (job.includes('head') || job === 'headmaster') role = 'school_admin';
+      else if (job === 'examiner') role = 'examiner';
       else if (job === 'admin' || job === 'accountant') role = 'staff_admin';
       const email = s.email ? normalizeEmail(String(s.email)) : undefined;
       return {
@@ -169,7 +171,6 @@ async function resolveLoginIdentifier(raw: string): Promise<string> {
     if (byEmail) return byEmail.id;
     const fromSchool = await resolveIdBySchoolEmail(trimmed);
     if (fromSchool) return fromSchool;
-    // Fall through — tryLogin will fail cleanly
     return normalizeUserId(trimmed);
   }
   return normalizeUserId(trimmed);
