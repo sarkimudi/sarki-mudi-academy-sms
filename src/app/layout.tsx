@@ -4,8 +4,8 @@ import './globals.css';
 
 const inter = Inter({ subsets: ['latin'] });
 
-/** Cache-bust so phones drop old UBA tab icon */
-const ICON_V = 'sma-20261011b';
+/** Bump when logo/favicon changes so phones drop cached UBA icon */
+const ICON_V = 'sma-crest-20261011';
 
 export const metadata: Metadata = {
   title: 'Sarki Mudi Academy',
@@ -14,9 +14,11 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: `/favicon.svg?v=${ICON_V}`, type: 'image/svg+xml' },
-      { url: `/brand/logo.svg?v=${ICON_V}`, type: 'image/svg+xml', sizes: 'any' },
+      { url: `/favicon-32.png?v=${ICON_V}`, sizes: '32x32', type: 'image/png' },
+      { url: `/brand/logo-128.png?v=${ICON_V}`, sizes: '128x128', type: 'image/png' },
+      { url: `/favicon.ico?v=${ICON_V}`, sizes: 'any' },
     ],
-    apple: [{ url: `/brand/logo.svg?v=${ICON_V}`, type: 'image/svg+xml' }],
+    apple: [{ url: `/brand/logo-256.png?v=${ICON_V}`, sizes: '256x256', type: 'image/png' }],
     shortcut: `/favicon.svg?v=${ICON_V}`,
   },
 };
