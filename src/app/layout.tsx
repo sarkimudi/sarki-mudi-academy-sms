@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
-import { ScrollReveal } from '@/components/ScrollReveal';
 
 const inter = Inter({ subsets: ['latin'] });
+
+/** Cache-bust so browsers drop old UBA favicon */
+const ICON_V = 'sma-20261011';
 
 export const metadata: Metadata = {
   title: 'Sarki Mudi Academy',
@@ -11,12 +13,12 @@ export const metadata: Metadata = {
   applicationName: 'Sarki Mudi Academy Portal',
   icons: {
     icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
-      { url: '/brand/logo-128.png', sizes: '128x128', type: 'image/png' },
-      { url: '/favicon.ico', sizes: 'any' },
+      { url: `/favicon.svg?v=${ICON_V}`, type: 'image/svg+xml' },
+      { url: `/brand/logo-128.png?v=${ICON_V}`, sizes: '128x128', type: 'image/png' },
+      { url: `/favicon.ico?v=${ICON_V}`, sizes: 'any' },
     ],
-    apple: [{ url: '/brand/logo-256.png', sizes: '256x256', type: 'image/png' }],
-    shortcut: '/favicon.svg',
+    apple: [{ url: `/brand/logo-256.png?v=${ICON_V}`, sizes: '256x256', type: 'image/png' }],
+    shortcut: `/favicon.svg?v=${ICON_V}`,
   },
 };
 
@@ -31,7 +33,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${inter.className} min-h-screen`}>
-        <ScrollReveal />
         {children}
       </body>
     </html>
