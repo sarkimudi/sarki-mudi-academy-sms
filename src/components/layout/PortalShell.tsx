@@ -54,7 +54,7 @@ export function PortalShell({
     async function loadUnread() {
       try {
         const seenRaw =
-          typeof window !== 'undefined' ? localStorage.getItem('uba_notif_seen') || '' : '';
+          typeof window !== 'undefined' ? localStorage.getItem('sma_notif_seen') || '' : '';
         const seen = seenRaw ? Date.parse(seenRaw) : 0;
         let count = 0;
 
@@ -92,19 +92,8 @@ export function PortalShell({
     };
   }, [role, pathname]);
 
-  /* Mark portal content blocks for scroll reveal after paint */
-  useEffect(() => {
-    const root = document.getElementById('portal-main');
-    if (!root) return;
-    const nodes = root.querySelectorAll(
-      ':scope > div > *:not(.no-reveal), :scope > section, :scope > article, :scope > form'
-    );
-    nodes.forEach((el, i) => {
-      if (el.classList.contains('reveal')) return;
-      el.classList.add('reveal');
-      if (i > 0 && i < 5) el.classList.add(`reveal-delay-${Math.min(i, 4)}`);
-    });
-  }, [pathname, children]);
+  /* Intentionally no .reveal injection — CSS starts at opacity:0 and needs
+     .is-visible from IntersectionObserver. Without it the portal went blank white. */
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
