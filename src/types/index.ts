@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'proprietor' | 'school_admin' | 'staff_admin' | 'teacher' | 'parent' | 'student';
+export type UserRole = 'super_admin' | 'proprietor' | 'school_admin' | 'staff_admin' | 'examiner' | 'teacher' | 'parent' | 'student';
 export type UserStatus = 'active' | 'inactive' | 'suspended' | 'pending';
 export type Section = 'conventional' | 'islamiyya';
 export type StudentCategory = 'returning' | 'fresh_intake';
@@ -186,6 +186,7 @@ export type StaffJobRole =
   | 'headmaster'
   | 'admin'
   | 'accountant'
+  | 'examiner'
   | 'mosque_care'
   | 'teacher'
   | 'class_teacher'
@@ -207,6 +208,7 @@ export const STAFF_JOB_LABELS: Record<StaffJobRole, string> = {
   headmaster: 'Head Master',
   admin: 'Admin',
   accountant: 'Accountant',
+  examiner: 'Examiner',
   mosque_care: 'Mosque Care',
   teacher: 'Teacher',
   class_teacher: 'Class Teacher',
@@ -226,6 +228,7 @@ export const MANAGEMENT_JOB_ROLES: StaffJobRole[] = [
   'headmaster',
   'admin',
   'accountant',
+  'examiner',
   'mosque_care',
   'security',
   'nanny',
@@ -262,6 +265,7 @@ export const STAFF_QUALIFICATIONS: StaffQualification[] = [
 
 export function portalRoleFromJob(job: StaffJobRole | string): UserRole | null {
   if (isPayrollOnlyJob(job)) return null;
+  if (job === 'examiner') return 'examiner';
   if (job === 'headmaster' || job === 'admin' || job === 'accountant') return 'staff_admin';
   if (['teacher', 'class_teacher', 'senior_teacher', 'islamiyya_teacher'].includes(job as string)) return 'teacher';
   return 'staff_admin';
