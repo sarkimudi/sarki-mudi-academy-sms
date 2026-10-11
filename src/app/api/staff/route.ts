@@ -30,6 +30,7 @@ function fixedId(jobRole: string, section: string): string | null {
 function rolePrefix(jobRole: string): string {
   if (jobRole === 'admin') return 'ADM';
   if (jobRole === 'accountant') return 'ACC';
+  if (jobRole === 'examiner') return 'EXM';
   if (jobRole === 'mosque_care') return 'MSQ';
   if (jobRole === 'security') return 'SCT';
   if (jobRole === 'nanny') return 'NAN';
@@ -37,13 +38,12 @@ function rolePrefix(jobRole: string): string {
 }
 
 function isNewStyleId(id: string): boolean {
-  return /^(HMC|HMI|ADM\d{0,4}|ACC\d{0,4}|MSQ\d{0,4}|SCT\d{0,4}|NAN\d{0,4}|MGT\d{0,4})$/i.test(
+  return /^(HMC|HMI|ADM\d{0,4}|ACC\d{0,4}|EXM\d{0,4}|MSQ\d{0,4}|SCT\d{0,4}|NAN\d{0,4}|MGT\d{0,4})$/i.test(
     id.replace(/\//g, '')
-  ) || /^(ADM|ACC|MSQ|SCT|NAN|MGT)\/?\d+$/i.test(id);
+  ) || /^(ADM|ACC|EXM|MSQ|SCT|NAN|MGT)\/?\d+$/i.test(id);
 }
 
 function nextRoleId(jobRole: string, existing: { staffId?: string; id?: string }[]): string {
-  const fixed = null; // multi only here
   const prefix = rolePrefix(jobRole);
   const nums = existing
     .map((s) => String(s.staffId || s.id || '').toUpperCase())
@@ -65,7 +65,6 @@ function assignId(
   if (fixed) {
     const taken = existing.some((s) => String(s.staffId || s.id).toUpperCase() === fixed);
     if (!taken) return fixed;
-    // second HM same section → sequential
     return nextRoleId('admin', existing).replace(/^ADM/, jobRole === 'headmaster' ? 'HM' : 'ADM');
   }
   return nextRoleId(jobRole, existing);
@@ -90,7 +89,6 @@ function toRow(item: Record<string, unknown>) {
   };
 }
 
-/** Migrate SMA/STF or UBA/MGT management → HMC/HMI/ADM… */
 async function migrateManagementIds(
   rows: ReturnType<typeof toRow>[]
 ): Promise<ReturnType<typeof toRow>[]> {
