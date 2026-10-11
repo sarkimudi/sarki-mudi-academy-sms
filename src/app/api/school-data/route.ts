@@ -110,9 +110,7 @@ export async function GET(req: NextRequest) {
       if (resource === 'expenses') {
         items = items.filter((e) => !isDemoExpense(e));
       }
-      if (resource === 'teachers' && EDIT_ROLES.includes(session.role)) {
-        await ensureTeacherLogins(items);
-      }
+      // GET is read-only — never ensureTeacherLogins / write here
       return NextResponse.json({
         resource,
         items,
@@ -222,7 +220,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'update' && isListResource(resource) && body.id) {
-      if (!canEditResource(session.role, resource)) {
+      // Teachers may update students (add-to-class / edit name); other resources stay admin-only
+      const teacherMayEditStudent =
+        session.role === 'teacher' && resource === 'students';
+      if (!canEditResource(session.role, resource) && !teacherMayEditStudent) {
         return NextResponse.json(
           {
             error:
