@@ -32,6 +32,30 @@ import {
   type PaymentLike,
 } from '@/lib/fee-collection';
 
+const STATS_CACHE_KEY = 'sma_dash_stats_v1';
+const LIST_CACHE_KEY = 'sma_dash_lists_v1';
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+function readCache<T>(key: string): T | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { t: number; data: T };
+    if (!parsed?.t || Date.now() - parsed.t > CACHE_TTL_MS) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, data: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), data }));
+  } catch {
+    /* quota */
+  }
+}
+
 function Card({
   title,
   value,
@@ -145,6 +169,9 @@ export default function DashboardPage() {
   const [sessionLabel, setSessionLabel] = useState('');
   const [termLabel, setTermLabel] = useState('');
   const [staffAtt, setStaffAtt] = useState({ present: 0, late: 0, absent: 0, total: 0 });
+  const [countStudents, setCountStudents] = useState(0);
+  const [countTeachers, setCountTeachers] = useState(0);
+  const [countClasses, setCountClasses] = useState(0);
 
   const [sFullName, setSFullName] = useState('');
   const [sGender, setSGender] = useState('male');
@@ -187,95 +214,49 @@ export default function DashboardPage() {
           router.replace('/portal/teacher');
           return;
         }
+        if (data.role === 'examiner') {
+          router.replace('/portal/examiner/exams');
+          return;
+        }
         setSession(data);
 
         if (['super_admin', 'school_admin', 'staff_admin', 'proprietor'].includes(data.role)) {
           try {
-            const today = new Date().toISOString().slice(0, 10);
-            const showFinance = data.role === 'super_admin' || data.role === 'proprietor';
-            const lock = lockedSectionFor(data.role, data.section, data.grantedPowers);
-            const attQ = new URLSearchParams({ date: today });
-            if (lock) attQ.set('section', lock);
-
             const withTimeout = (p: Promise<Response>, ms = 10000) =>
               Promise.race([
                 p,
                 new Promise<Response>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms)),
               ]);
-            const fetches: Promise<Response>[] = [
-              withTimeout(fetch('/api/school-data?resource=students')),
-              withTimeout(fetch('/api/school-data?resource=teachers')),
-              withTimeout(fetch('/api/school-data?resource=classes')),
-              withTimeout(fetch('/api/sessions')),
-              withTimeout(fetch(`/api/staff-attendance?${attQ}`)),
-              withTimeout(fetch('/api/admissions')),
-            ];
-            if (showFinance) {
-              fetches.push(
-                withTimeout(fetch('/api/school-data?resource=payments')),
-                withTimeout(fetch('/api/school-data?resource=expenses')),
-                withTimeout(fetch('/api/school-data?resource=fees'))
-              );
-            }
-            const results = await Promise.all(fetches);
-            const sData = await results[0].json();
-            const tData = await results[1].json();
-            const cData = await results[2].json();
-            const sessData = await results[3].json();
-            const attData = await results[4].json().catch(() => ({ records: [], staff: [] }));
-            const admData = await results[5].json().catch(() => ({ applications: [] }));
 
-            // Display-only filter — NEVER write cleaned list back (caused mass deletes)
-            let items: StudentRow[] = Array.isArray(sData.items) ? sData.items : [];
-            items = stripDemos(items);
-            if (lock) {
-              items = items.filter(
-                (s) =>
-                  s.section === lock ||
-                  s.section === 'both' ||
-                  (!s.section && lock === 'conventional')
-              );
-            }
-            setStudents(items);
+            const cachedStats = readCache<{
+              totalStudents: number;
+              activeTeachers: number;
+              currentClasses: number;
+              pendingAdmissions: number;
+              sessionLabel?: string;
+              termLabel?: string;
+            }>(STATS_CACHE_KEY);
 
-            let teacherList: StaffRow[] = Array.isArray(tData.items) ? tData.items : [];
-            let classList = Array.isArray(cData.items) ? cData.items : [];
-            if (lock) {
-              teacherList = teacherList.filter(
-                (t) => t.section === lock || t.section === 'both' || !t.section
-              );
-              classList = classList.filter((c: { section?: string }) => c.section === lock);
-            }
-            setTeachers(teacherList);
-            setClasses(classList);
-            setSessionLabel(sessData.currentSessionName || '');
-            setTermLabel(sessData.currentTermName || '');
-            const apps = Array.isArray(admData.applications) ? admData.applications : [];
-            setAdmissionsCount(
-              apps.filter((a: { status?: string }) => a.status !== 'enrolled' && a.status !== 'rejected')
-                .length
-            );
-
-            if (showFinance && results.length >= 9) {
-              const pData = await results[6].json();
-              const eData = await results[7].json();
-              const fData = await results[8].json().catch(() => ({}));
-              if (Array.isArray(pData.items)) setPayments(pData.items);
-              if (Array.isArray(eData.items)) setExpenses(eData.items);
-              if (fData.data?.packages?.length) setPackages(fData.data.packages);
-              if (fData.data?.islamiyyaFee != null) setIslFee(Number(fData.data.islamiyyaFee) || 5000);
+            if (cachedStats) {
+              setCountStudents(Number(cachedStats.totalStudents) || 0);
+              setCountTeachers(Number(cachedStats.activeTeachers) || 0);
+              setCountClasses(Number(cachedStats.currentClasses) || 0);
+              setAdmissionsCount(Number(cachedStats.pendingAdmissions) || 0);
+              setSessionLabel(cachedStats.sessionLabel || '');
+              setTermLabel(cachedStats.termLabel || '');
             }
 
-            const staffList = Array.isArray(attData.staff) ? attData.staff : [];
-            const dayRecs = Array.isArray(attData.records)
-              ? attData.records.filter((r: { date?: string }) => String(r.date) === today)
-              : [];
-            setStaffAtt({
-              present: dayRecs.filter((r: { status: string }) => r.status === 'present').length,
-              late: dayRecs.filter((r: { status: string }) => r.status === 'late').length,
-              absent: dayRecs.filter((r: { status: string }) => r.status === 'absent').length,
-              total: staffList.length,
-            });
+            const statsRes = await withTimeout(fetch('/api/dashboard-stats'));
+            if (statsRes.ok) {
+              const st = await statsRes.json();
+              writeCache(STATS_CACHE_KEY, st);
+              setCountStudents(Number(st.totalStudents) || 0);
+              setCountTeachers(Number(st.activeTeachers) || 0);
+              setCountClasses(Number(st.currentClasses) || 0);
+              setAdmissionsCount(Number(st.pendingAdmissions) || 0);
+              setSessionLabel(st.sessionLabel || '');
+              setTermLabel(st.termLabel || '');
+            }
           } catch {
             /* zeros */
           }
@@ -283,6 +264,46 @@ export default function DashboardPage() {
       })
       .catch(() => router.replace('/login'));
   }, [router]);
+
+  useEffect(() => {
+    if (!session) return;
+    if (q.trim().length < 2) return;
+    const cached = readCache<{ students: StudentRow[]; teachers: StaffRow[] }>(LIST_CACHE_KEY);
+    if (cached?.students?.length) {
+      setStudents(cached.students);
+      setTeachers(cached.teachers || []);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const withTimeout = (p: Promise<Response>, ms = 10000) =>
+          Promise.race([
+            p,
+            new Promise<Response>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms)),
+          ]);
+        const [sRes, tRes] = await Promise.all([
+          withTimeout(fetch('/api/school-data?resource=students')),
+          withTimeout(fetch('/api/school-data?resource=teachers')),
+        ]);
+        const sData = await sRes.json();
+        const tData = await tRes.json();
+        let items: StudentRow[] = Array.isArray(sData.items) ? sData.items : [];
+        items = stripDemos(items);
+        const teacherList: StaffRow[] = Array.isArray(tData.items) ? tData.items : [];
+        if (!cancelled) {
+          setStudents(items);
+          setTeachers(teacherList);
+          writeCache(LIST_CACHE_KEY, { students: items, teachers: teacherList });
+        }
+      } catch {
+        /* keep empty until retry */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session, q]);
 
   const showFinance =
     session?.role === 'super_admin' || session?.role === 'proprietor';
@@ -292,40 +313,22 @@ export default function DashboardPage() {
     session?.role === 'school_admin' ||
     session?.role === 'staff_admin';
 
-  const feeSummary = useMemo(
-    () =>
-      showFinance
-        ? computeFeeSummary(students, payments, packages, islFee)
-        : {
-            byClass: [],
-            conventional: { expected: 0, collected: 0, outstanding: 0, students: 0, formFees: 0 },
-            islamiyya: { expected: 0, collected: 0, outstanding: 0, students: 0, formFees: 0 },
-            school: { expected: 0, collected: 0, outstanding: 0, students: 0, formFees: 0 },
-          },
-    [students, payments, packages, islFee, showFinance]
-  );
-
   const stats = useMemo(() => {
-    const activeStudents = students.filter((s) => s.status !== 'inactive' && s.status !== 'withdrawn');
-    const expensesTotal = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    const denom = staffAtt.total || 0;
-    const inCount = staffAtt.present + staffAtt.late;
-    const attendanceRate = denom > 0 ? Math.round((inCount / denom) * 100) : 0;
     return {
-      totalStudents: activeStudents.length,
+      totalStudents: countStudents,
       newAdmissions: admissionsCount,
-      activeTeachers: teachers.length,
-      currentClasses: classes.length,
-      feesCollected: feeSummary.school.collected,
-      outstandingFees: feeSummary.school.outstanding,
-      feesExpected: feeSummary.school.expected,
-      formFees: feeSummary.school.formFees,
-      expenses: expensesTotal,
+      activeTeachers: countTeachers,
+      currentClasses: countClasses,
+      feesCollected: 0,
+      outstandingFees: 0,
+      feesExpected: 0,
+      formFees: 0,
+      expenses: 0,
       pendingResults: 0,
       approvedResults: 0,
-      attendanceRate,
+      attendanceRate: 0,
     };
-  }, [students, expenses, teachers, classes, staffAtt, admissionsCount, feeSummary]);
+  }, [countStudents, countTeachers, countClasses, admissionsCount]);
 
   const results = useMemo((): SearchHit[] => {
     const term = q.trim().toLowerCase();
@@ -348,14 +351,6 @@ export default function DashboardPage() {
       .map((data) => ({ kind: 'staff' as const, data }));
     return [...stuHits, ...staffHits].slice(0, 12);
   }, [q, students, teachers]);
-
-  function feeStatus(s: StudentRow) {
-    const adm = s.admissionNumber || s.id;
-    const paid = payments
-      .filter((p) => p.admissionNumber === adm || p.studentId === s.id || p.studentId === adm)
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    return { paid };
-  }
 
   function openHit(hit: SearchHit) {
     setSelected(hit);
@@ -415,7 +410,23 @@ export default function DashboardPage() {
       await fetch('/api/school-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resource: 'students', items: next }),
+        body: JSON.stringify({
+          resource: 'students',
+          action: 'update',
+          id,
+          item: {
+            fullName: sFullName.trim(),
+            gender: sGender,
+            category: sCategory,
+            status: sStatus,
+            parentName: sParentName.trim() || undefined,
+            parentPhone: sParentPhone.trim() || undefined,
+            phone: sPhone.trim() || undefined,
+            dateOfBirth: sDob || undefined,
+            address: sAddress.trim() || undefined,
+            photoUrl: sPhoto || selected.data.photoUrl || undefined,
+          },
+        }),
       });
       if (sPhoto && sPhoto.startsWith('data:image/')) {
         try {
@@ -424,9 +435,12 @@ export default function DashboardPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ personKey: selected.data.admissionNumber, photoUrl: sPhoto }),
           });
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       }
       setStudents(next);
+      writeCache(LIST_CACHE_KEY, { students: next, teachers });
       const updated = next.find((s) => s.id === id);
       if (updated) setSelected({ kind: 'student', data: updated });
       setEditing(false);
@@ -464,9 +478,25 @@ export default function DashboardPage() {
       await fetch('/api/school-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resource: 'teachers', items: next }),
+        body: JSON.stringify({
+          resource: 'teachers',
+          action: 'update',
+          id,
+          item: {
+            fullName: tFullName.trim(),
+            gender: tGender,
+            phone: tPhone.trim() || undefined,
+            qualification: tQual.trim() || undefined,
+            bankName: tBank.trim() || undefined,
+            accountName: tAccName.trim() || undefined,
+            accountNumber: tAccNo.trim() || undefined,
+            basicSalary: tSalary ? Number(tSalary) || 0 : undefined,
+            status: tStatus,
+          },
+        }),
       });
       setTeachers(next);
+      writeCache(LIST_CACHE_KEY, { students, teachers: next });
       const updated = next.find((t) => t.id === id);
       if (updated) setSelected({ kind: 'staff', data: updated });
       setEditing(false);
@@ -490,8 +520,6 @@ export default function DashboardPage() {
     );
   }
 
-  const net = stats.feesCollected - stats.expenses;
-  const canWrite = ['super_admin', 'school_admin', 'staff_admin'].includes(session.role);
   const headerSub =
     sessionLabel || termLabel ? [sessionLabel, termLabel].filter(Boolean).join(' · ') : '';
 
@@ -518,12 +546,12 @@ export default function DashboardPage() {
                   key={`${hit.kind}-${hit.data.id}`}
                   type="button"
                   onClick={() => openHit(hit)}
-                  className="w-full text-left px-4 py-2.5 hover:bg-slate-50 border-b last:border-0 text-sm"
+                  className="w-full text-left px-3 py-2 hover:bg-slate-50 border-b last:border-0"
                 >
-                  <span className="font-medium">{hit.data.fullName}</span>
-                  <span className="text-slate-400 ml-2 text-xs">
+                  <span className="font-medium text-sm">{hit.data.fullName}</span>
+                  <span className="text-xs text-slate-500 ml-2">
                     {hit.kind === 'student'
-                      ? hit.data.admissionNumber || hit.data.id
+                      ? hit.data.admissionNumber
                       : hit.data.staffId || hit.data.id}
                   </span>
                 </button>
@@ -534,7 +562,7 @@ export default function DashboardPage() {
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Card title="Total Students" value={stats.totalStudents} icon={Users} color="bg-school-navy" href="/portal/students" />
-          <Card title="Staff attendance today" value={`${stats.attendanceRate}%`} icon={CheckCircle} color="bg-emerald-600" subtitle={`${staffAtt.present + staffAtt.late} in / ${staffAtt.total || 0} staff`} href="/portal/attendance" />
+          <Card title="Staff attendance" value="Today" icon={CheckCircle} color="bg-emerald-600" subtitle="Mark / view attendance" href="/portal/attendance" />
           <Card title="Open Admissions" value={stats.newAdmissions} icon={UserPlus} color="bg-amber-500" href="/portal/admissions" />
           <Card title="Active Teachers" value={stats.activeTeachers} icon={GraduationCap} color="bg-indigo-600" href="/portal/teachers" />
           <Card title="Current Classes" value={stats.currentClasses} icon={School} color="bg-cyan-600" href="/portal/classes" />
@@ -544,23 +572,13 @@ export default function DashboardPage() {
         {showFinance && (
           <>
             <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Finance</h3>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Card title="Fees Collected" value={formatCurrency(stats.feesCollected)} icon={CreditCard} color="bg-emerald-600" href="/portal/finance/collection" />
-              <Card title="Outstanding Fees" value={formatCurrency(stats.outstandingFees)} icon={AlertCircle} color="bg-amber-500" href="/portal/finance/collection" />
-              <Card title="School Expenses" value={formatCurrency(stats.expenses)} icon={Wallet} color="bg-rose-500" href="/portal/finance/expenses" />
-              <Card
-                title="Net Position"
-                value={formatCurrency(net)}
-                icon={TrendingUp}
-                color={net >= 0 ? 'bg-teal-600' : 'bg-red-600'}
-                href="/portal/finance/collection"
-              />
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <Card title="Fee Collection" value="Open" icon={CreditCard} color="bg-emerald-600" href="/portal/finance/collection" subtitle="Collected & outstanding" />
+              <Card title="School Expenses" value="Open" icon={Wallet} color="bg-rose-500" href="/portal/finance/expenses" subtitle="Record & review" />
+              <Card title="Payroll" value="Open" icon={TrendingUp} color="bg-teal-600" href="/portal/finance/payroll" subtitle="Staff pay" />
             </div>
             <p className="text-sm text-slate-500">
-              Full breakdown and print →{' '}
-              <Link href="/portal/finance/collection" className="text-school-navy font-semibold underline">
-                Fee Collection
-              </Link>
+              Live fee totals load only on the finance pages (saves Firestore daily reads).
             </p>
           </>
         )}
@@ -570,7 +588,9 @@ export default function DashboardPage() {
             <div className="bg-white rounded-xl max-w-lg w-full p-5 space-y-3 max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center">
                 <h3 className="font-semibold">{selected.kind === 'student' ? 'Student' : 'Staff'}</h3>
-                <button type="button" onClick={() => setSelected(null)}><X size={18} /></button>
+                <button type="button" onClick={() => setSelected(null)}>
+                  <X size={18} />
+                </button>
               </div>
               {!editing ? (
                 <>
@@ -580,46 +600,55 @@ export default function DashboardPage() {
                       ? selected.data.admissionNumber
                       : selected.data.staffId || selected.data.id}
                   </p>
-                  {canWrite && (
-                    <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 text-sm text-school-navy font-semibold">
+                  {canEditProfile && (
+                    <button
+                      type="button"
+                      onClick={() => setEditing(true)}
+                      className="inline-flex items-center gap-1 text-sm text-school-navy font-medium"
+                    >
                       <Pencil size={14} /> Edit
                     </button>
                   )}
-                  {saveMsg && <p className="text-sm text-green-700">{saveMsg}</p>}
                 </>
               ) : selected.kind === 'student' ? (
                 <form onSubmit={saveStudentProfile} className="space-y-2">
-                  <input required value={sFullName} onChange={(e) => setSFullName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Full name" />
+                  <input className="w-full border rounded-lg px-3 py-2 text-sm" value={sFullName} onChange={(e) => setSFullName(e.target.value)} placeholder="Full name" />
                   <div className="grid grid-cols-2 gap-2">
-                    <select value={sGender} onChange={(e) => setSGender(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="male">Male</option><option value="female">Female</option></select>
-                    <select value={sCategory} onChange={(e) => setSCategory(e.target.value)} className="border rounded-lg px-3 py-2 text-sm"><option value="fresh_intake">New intake</option><option value="returning">Returning</option></select>
+                    <select className="border rounded-lg px-3 py-2 text-sm" value={sGender} onChange={(e) => setSGender(e.target.value)}>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                    <select className="border rounded-lg px-3 py-2 text-sm" value={sStatus} onChange={(e) => setSStatus(e.target.value)}>
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                      <option value="withdrawn">Withdrawn</option>
+                    </select>
                   </div>
-                  <select value={sStatus} onChange={(e) => setSStatus(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select>
-                  <input value={sParentName} onChange={(e) => setSParentName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Parent name" />
-                  <input value={sParentPhone} onChange={(e) => setSParentPhone(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Parent phone" />
-                  <input value={sPhone} onChange={(e) => setSPhone(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Phone" />
-                  <input type="date" value={sDob} onChange={(e) => setSDob(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
-                  <input value={sAddress} onChange={(e) => setSAddress(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Address" />
+                  <input className="w-full border rounded-lg px-3 py-2 text-sm" value={sParentName} onChange={(e) => setSParentName(e.target.value)} placeholder="Parent name" />
+                  <input className="w-full border rounded-lg px-3 py-2 text-sm" value={sParentPhone} onChange={(e) => setSParentPhone(e.target.value)} placeholder="Parent phone" />
                   <div className="flex gap-2">
-                    <button type="submit" disabled={saving} className="flex-1 bg-school-navy text-white py-2 rounded-lg text-sm font-semibold">{saving ? 'Saving…' : 'Save'}</button>
-                    <button type="button" onClick={() => setEditing(false)} className="px-4 border rounded-lg text-sm">Cancel</button>
+                    <button type="submit" disabled={saving} className="bg-school-navy text-white px-4 py-2 rounded-lg text-sm">
+                      {saving ? 'Saving…' : 'Save'}
+                    </button>
+                    <button type="button" onClick={() => setEditing(false)} className="border px-4 py-2 rounded-lg text-sm">
+                      Cancel
+                    </button>
                   </div>
+                  {saveMsg ? <p className="text-sm text-slate-500">{saveMsg}</p> : null}
                 </form>
               ) : (
                 <form onSubmit={saveStaffProfile} className="space-y-2">
-                  <input required value={tFullName} onChange={(e) => setTFullName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Full name" />
-                  <select value={tGender} onChange={(e) => setTGender(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="male">Male</option><option value="female">Female</option></select>
-                  <input value={tPhone} onChange={(e) => setTPhone(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Phone" />
-                  <input value={tQual} onChange={(e) => setTQual(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Qualification" />
-                  <input value={tBank} onChange={(e) => setTBank(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Bank" />
-                  <input value={tAccName} onChange={(e) => setTAccName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Account name" />
-                  <input value={tAccNo} onChange={(e) => setTAccNo(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Account number" />
-                  <input value={tSalary} onChange={(e) => setTSalary(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Basic salary" />
-                  <select value={tStatus} onChange={(e) => setTStatus(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+                  <input className="w-full border rounded-lg px-3 py-2 text-sm" value={tFullName} onChange={(e) => setTFullName(e.target.value)} placeholder="Full name" />
+                  <input className="w-full border rounded-lg px-3 py-2 text-sm" value={tPhone} onChange={(e) => setTPhone(e.target.value)} placeholder="Phone" />
                   <div className="flex gap-2">
-                    <button type="submit" disabled={saving} className="flex-1 bg-school-navy text-white py-2 rounded-lg text-sm font-semibold">{saving ? 'Saving…' : 'Save'}</button>
-                    <button type="button" onClick={() => setEditing(false)} className="px-4 border rounded-lg text-sm">Cancel</button>
+                    <button type="submit" disabled={saving} className="bg-school-navy text-white px-4 py-2 rounded-lg text-sm">
+                      {saving ? 'Saving…' : 'Save'}
+                    </button>
+                    <button type="button" onClick={() => setEditing(false)} className="border px-4 py-2 rounded-lg text-sm">
+                      Cancel
+                    </button>
                   </div>
+                  {saveMsg ? <p className="text-sm text-slate-500">{saveMsg}</p> : null}
                 </form>
               )}
             </div>
