@@ -3,6 +3,7 @@
 import { Printer } from 'lucide-react';
 import { SCHOOL } from '@/lib/school';
 
+/** Same design system as student cards — CR80 85.6mm × 54mm */
 const CARD_W = '85.6mm';
 const CARD_H = '54mm';
 const MAROON = '#2C0404';
@@ -34,32 +35,38 @@ function FrontCard({ t }: { t: IdCardStaff }) {
         boxSizing: 'border-box',
       }}
     >
-      <div className="flex items-center gap-2 px-2" style={{ background: MAROON, height: '14mm' }}>
+      <div className="flex items-center gap-2 px-2" style={{ background: MAROON, height: '12mm' }}>
         <img
           src={SCHOOL.logoSmall}
           alt=""
           className="object-contain bg-white rounded-full p-0.5 shrink-0"
-          style={{ width: '10mm', height: '10mm' }}
+          style={{ width: '9mm', height: '9mm' }}
         />
         <div className="min-w-0 flex-1">
-          <p className="font-bold text-white leading-tight truncate" style={{ fontSize: '8pt' }}>
+          <p className="font-bold text-white leading-tight truncate" style={{ fontSize: '7.5pt' }}>
             {SCHOOL.name}
           </p>
-          <p className="text-white/90 leading-tight" style={{ fontSize: '5.5pt' }}>
-            Staff identity
+          <p className="text-white/90 leading-tight truncate" style={{ fontSize: '5pt' }}>
+            {SCHOOL.addressShort}
           </p>
         </div>
         <div
           className="shrink-0 rounded-full flex items-center justify-center font-bold"
-          style={{ width: '7mm', height: '7mm', background: GOLD, color: MAROON, fontSize: '5.5pt' }}
+          style={{ width: '6.5mm', height: '6.5mm', background: GOLD, color: MAROON, fontSize: '5pt' }}
         >
           STF
         </div>
       </div>
-      <div className="flex gap-2 px-2 py-1.5" style={{ height: 'calc(54mm - 14mm - 7mm)' }}>
+
+      <div className="flex gap-2 px-2 py-1" style={{ height: 'calc(54mm - 12mm - 6.5mm)' }}>
         <div
           className="shrink-0 overflow-hidden bg-slate-100 flex items-center justify-center"
-          style={{ width: '22mm', height: '28mm', border: `1.5px solid ${GOLD}`, borderRadius: '1.5mm' }}
+          style={{
+            width: '20mm',
+            height: '26mm',
+            border: `1.5px solid ${GOLD}`,
+            borderRadius: '1.5mm',
+          }}
         >
           {t.photoUrl ? (
             <img src={t.photoUrl} alt="" className="w-full h-full object-cover" />
@@ -69,8 +76,8 @@ function FrontCard({ t }: { t: IdCardStaff }) {
             </span>
           )}
         </div>
-        <div className="min-w-0 flex-1 space-y-0.5" style={{ fontSize: '7pt', color: MAROON }}>
-          <p className="font-bold leading-tight" style={{ fontSize: '9pt' }}>
+        <div className="min-w-0 flex-1 space-y-0.5" style={{ fontSize: '6.5pt', color: MAROON }}>
+          <p className="font-bold leading-tight" style={{ fontSize: '8.5pt' }}>
             {t.fullName}
           </p>
           <p>
@@ -83,30 +90,29 @@ function FrontCard({ t }: { t: IdCardStaff }) {
           <p className="capitalize">
             <span style={{ color: '#666' }}>Section:</span> {t.section || '—'}
           </p>
-          {t.qualification ? (
-            <p>
-              <span style={{ color: '#666' }}>Qual:</span> {t.qualification}
-            </p>
-          ) : null}
           {t.classes ? (
             <p className="truncate">
               <span style={{ color: '#666' }}>Class:</span> {t.classes}
             </p>
           ) : null}
+          <p>
+            <span style={{ color: '#666' }}>Phone:</span> {t.phone || '—'}
+          </p>
         </div>
       </div>
+
       <div
         className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-2"
         style={{
-          height: '7mm',
+          height: '6.5mm',
           background: `linear-gradient(90deg, ${MAROON}, #4a1010)`,
           color: GOLD_SOFT,
         }}
       >
-        <span className="font-semibold tracking-wide" style={{ fontSize: '6pt' }}>
+        <span className="font-semibold tracking-wide" style={{ fontSize: '5.5pt' }}>
           STAFF IDENTITY CARD
         </span>
-        <span style={{ fontSize: '5pt', color: GOLD }}>{SCHOOL.shortName}</span>
+        <span style={{ fontSize: '4.5pt', color: GOLD }}>{SCHOOL.shortName}</span>
       </div>
     </div>
   );
@@ -148,12 +154,18 @@ function BackCard({ t }: { t: IdCardStaff }) {
             {SCHOOL.phones.join(' · ')} · {SCHOOL.email}
           </p>
         </div>
-        {t.phone ? (
+        <div>
+          <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
+            Staff phone
+          </p>
+          <p>{t.phone || '—'}</p>
+        </div>
+        {t.qualification ? (
           <div>
             <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
-              Staff phone
+              Qualification
             </p>
-            <p>{t.phone}</p>
+            <p>{t.qualification}</p>
           </div>
         ) : null}
         {t.subjects ? (
@@ -198,7 +210,7 @@ export function StaffIdCards({ staff, onClose }: { staff: IdCardStaff[]; onClose
     <div className="fixed inset-0 z-[60] bg-slate-900/50 flex flex-col">
       <div className="print:hidden bg-white border-b px-4 py-3 flex flex-wrap gap-2 items-center justify-between">
         <p className="text-sm font-semibold" style={{ color: MAROON }}>
-          {staff.length} staff ID card(s) — CR80 (85.6 × 54 mm)
+          {staff.length} staff ID card(s) — CR80 (85.6 × 54 mm) · front & back
         </p>
         <div className="flex gap-2">
           <button
@@ -221,8 +233,14 @@ export function StaffIdCards({ staff, onClose }: { staff: IdCardStaff[]; onClose
               key={t.staffId}
               className="flex flex-wrap justify-center gap-4 print:gap-3 print:break-inside-avoid"
             >
-              <FrontCard t={t} />
-              <BackCard t={t} />
+              <div>
+                <p className="print:hidden text-[10px] text-slate-400 mb-1 text-center">Front</p>
+                <FrontCard t={t} />
+              </div>
+              <div>
+                <p className="print:hidden text-[10px] text-slate-400 mb-1 text-center">Back</p>
+                <BackCard t={t} />
+              </div>
             </div>
           ))}
         </div>
