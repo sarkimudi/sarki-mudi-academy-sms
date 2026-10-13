@@ -1,6 +1,13 @@
 'use client';
 
-import { Printer, X } from 'lucide-react';
+import { Printer } from 'lucide-react';
+import { SCHOOL } from '@/lib/school';
+
+const CARD_W = '85.6mm';
+const CARD_H = '54mm';
+const MAROON = '#2C0404';
+const GOLD = '#C9A227';
+const GOLD_SOFT = '#E8D5A3';
 
 export type IdCardStaff = {
   staffId: string;
@@ -15,112 +22,207 @@ export type IdCardStaff = {
   photoUrl?: string;
 };
 
-function CardShell({ children, label }: { children: React.ReactNode; label: string }) {
+function FrontCard({ t }: { t: IdCardStaff }) {
   return (
     <div
-      className="bg-white border-2 border-[#0B3D2A] rounded-xl overflow-hidden shadow-sm print:shadow-none print:break-inside-avoid relative"
-      style={{ width: '100%', maxWidth: '340px', minHeight: '210px' }}
+      className="relative overflow-hidden bg-white print:break-inside-avoid"
+      style={{
+        width: CARD_W,
+        height: CARD_H,
+        border: `2px solid ${MAROON}`,
+        borderRadius: '3mm',
+        boxSizing: 'border-box',
+      }}
     >
-      <span className="print:hidden absolute top-1 right-2 text-[9px] font-semibold uppercase tracking-wide text-slate-400">{label}</span>
-      {children}
+      <div className="flex items-center gap-2 px-2" style={{ background: MAROON, height: '14mm' }}>
+        <img
+          src={SCHOOL.logoSmall}
+          alt=""
+          className="object-contain bg-white rounded-full p-0.5 shrink-0"
+          style={{ width: '10mm', height: '10mm' }}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-bold text-white leading-tight truncate" style={{ fontSize: '8pt' }}>
+            {SCHOOL.name}
+          </p>
+          <p className="text-white/90 leading-tight" style={{ fontSize: '5.5pt' }}>
+            Staff identity
+          </p>
+        </div>
+        <div
+          className="shrink-0 rounded-full flex items-center justify-center font-bold"
+          style={{ width: '7mm', height: '7mm', background: GOLD, color: MAROON, fontSize: '5.5pt' }}
+        >
+          STF
+        </div>
+      </div>
+      <div className="flex gap-2 px-2 py-1.5" style={{ height: 'calc(54mm - 14mm - 7mm)' }}>
+        <div
+          className="shrink-0 overflow-hidden bg-slate-100 flex items-center justify-center"
+          style={{ width: '22mm', height: '28mm', border: `1.5px solid ${GOLD}`, borderRadius: '1.5mm' }}
+        >
+          {t.photoUrl ? (
+            <img src={t.photoUrl} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-slate-400 text-center px-1" style={{ fontSize: '6pt' }}>
+              Photo
+            </span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1 space-y-0.5" style={{ fontSize: '7pt', color: MAROON }}>
+          <p className="font-bold leading-tight" style={{ fontSize: '9pt' }}>
+            {t.fullName}
+          </p>
+          <p>
+            <span style={{ color: '#666' }}>ID:</span>{' '}
+            <span className="font-mono font-semibold">{t.staffId}</span>
+          </p>
+          <p>
+            <span style={{ color: '#666' }}>Role:</span> {t.role || t.kind || 'Staff'}
+          </p>
+          <p className="capitalize">
+            <span style={{ color: '#666' }}>Section:</span> {t.section || '—'}
+          </p>
+          {t.qualification ? (
+            <p>
+              <span style={{ color: '#666' }}>Qual:</span> {t.qualification}
+            </p>
+          ) : null}
+          {t.classes ? (
+            <p className="truncate">
+              <span style={{ color: '#666' }}>Class:</span> {t.classes}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <div
+        className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-2"
+        style={{
+          height: '7mm',
+          background: `linear-gradient(90deg, ${MAROON}, #4a1010)`,
+          color: GOLD_SOFT,
+        }}
+      >
+        <span className="font-semibold tracking-wide" style={{ fontSize: '6pt' }}>
+          STAFF IDENTITY CARD
+        </span>
+        <span style={{ fontSize: '5pt', color: GOLD }}>{SCHOOL.shortName}</span>
+      </div>
     </div>
   );
 }
 
-export function StaffIdCards({
-  staff,
-  onClose,
-}: {
-  staff: IdCardStaff[];
-  onClose: () => void;
-}) {
-  if (!staff.length) return null;
+function BackCard({ t }: { t: IdCardStaff }) {
+  return (
+    <div
+      className="relative overflow-hidden bg-white print:break-inside-avoid"
+      style={{
+        width: CARD_W,
+        height: CARD_H,
+        border: `2px solid ${MAROON}`,
+        borderRadius: '3mm',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div
+        className="flex items-center justify-between px-2"
+        style={{ background: MAROON, height: '9mm', color: GOLD_SOFT }}
+      >
+        <span className="font-semibold tracking-wide" style={{ fontSize: '7pt' }}>
+          {SCHOOL.name}
+        </span>
+        <span style={{ fontSize: '6pt', color: GOLD }}>STAFF · BACK</span>
+      </div>
+      <div className="px-2.5 py-1.5 space-y-1 leading-snug" style={{ fontSize: '6.5pt', color: '#333' }}>
+        <div>
+          <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
+            Address
+          </p>
+          <p>{SCHOOL.address}</p>
+        </div>
+        <div>
+          <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
+            School contact
+          </p>
+          <p>
+            {SCHOOL.phones.join(' · ')} · {SCHOOL.email}
+          </p>
+        </div>
+        {t.phone ? (
+          <div>
+            <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
+              Staff phone
+            </p>
+            <p>{t.phone}</p>
+          </div>
+        ) : null}
+        {t.subjects ? (
+          <div>
+            <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
+              Subjects
+            </p>
+            <p>{t.subjects}</p>
+          </div>
+        ) : null}
+        <div className="border-t pt-1" style={{ borderColor: GOLD_SOFT }}>
+          <p className="font-semibold mb-0.5" style={{ color: MAROON, fontSize: '7pt' }}>
+            Terms
+          </p>
+          <ul className="list-disc pl-3 space-y-0.5" style={{ fontSize: '5.5pt', color: '#555' }}>
+            <li>Property of the school — present while on duty.</li>
+            <li>Report loss immediately to administration.</li>
+            <li>If found, return to the school office, Kamba.</li>
+          </ul>
+        </div>
+      </div>
+      <div
+        className="absolute bottom-0 left-0 right-0 text-center"
+        style={{
+          height: '5mm',
+          background: GOLD,
+          color: MAROON,
+          fontSize: '5.5pt',
+          lineHeight: '5mm',
+          fontWeight: 600,
+        }}
+      >
+        {SCHOOL.motto}
+      </div>
+    </div>
+  );
+}
 
+export function StaffIdCards({ staff, onClose }: { staff: IdCardStaff[]; onClose: () => void }) {
+  if (!staff.length) return null;
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900/50 flex flex-col">
       <div className="print:hidden bg-white border-b px-4 py-3 flex flex-wrap gap-2 items-center justify-between">
-        <p className="text-sm font-semibold text-school-navy">{staff.length} staff ID card(s) — front & back</p>
+        <p className="text-sm font-semibold" style={{ color: MAROON }}>
+          {staff.length} staff ID card(s) — CR80 (85.6 × 54 mm)
+        </p>
         <div className="flex gap-2">
-          <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 bg-school-navy text-white px-4 py-2 rounded-lg text-sm font-semibold">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 text-white px-4 py-2 rounded-lg text-sm font-semibold"
+            style={{ background: MAROON }}
+          >
             <Printer size={16} /> Print
           </button>
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg border text-sm">Close</button>
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg border text-sm">
+            Close
+          </button>
         </div>
       </div>
-      <div className="flex-1 overflow-auto p-4 bg-slate-100 print:bg-white print:p-0">
-        <div className="mx-auto max-w-5xl space-y-6 print:space-y-4">
+      <div className="flex-1 overflow-auto p-4 bg-slate-100 print:bg-white print:p-2">
+        <div className="mx-auto flex flex-col items-center gap-6 print:gap-4">
           {staff.map((t) => (
-            <div key={t.staffId} className="grid gap-3 sm:grid-cols-2 print:grid-cols-2 print:gap-3 print:break-inside-avoid">
-              {/* FRONT */}
-              <CardShell label="Front">
-                <div className="bg-[#0B3D2A] text-white px-3 py-2 flex items-center gap-2">
-                  <img src="/brand/logo-128.png" alt="" className="h-10 w-10 object-contain bg-white rounded-full p-0.5" />
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold leading-tight truncate">SARKI MUDI ACADEMY</p>
-                    <p className="text-[9px] opacity-90 leading-tight">Staff identity card</p>
-                  </div>
-                </div>
-                <div className="p-3 flex gap-3">
-                  <div className="h-20 w-16 shrink-0 rounded border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center">
-                    {t.photoUrl ? (
-                      <img src={t.photoUrl} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="text-[10px] text-slate-400 text-center px-1">No photo</span>
-                    )}
-                  </div>
-                  <div className="min-w-0 text-[11px] space-y-0.5">
-                    <p className="font-bold text-sm text-[#0B3D2A] leading-tight">{t.fullName}</p>
-                    <p><span className="text-slate-500">ID:</span> <span className="font-mono font-semibold">{t.staffId}</span></p>
-                    <p><span className="text-slate-500">Role:</span> {t.role || t.kind || 'Staff'}</p>
-                    <p className="capitalize"><span className="text-slate-500">Section:</span> {t.section || '—'}</p>
-                    {t.qualification && <p><span className="text-slate-500">Qual:</span> {t.qualification}</p>}
-                    {t.classes && <p className="truncate"><span className="text-slate-500">Class:</span> {t.classes}</p>}
-                  </div>
-                </div>
-                <div className="bg-amber-500/20 border-t border-[#0B3D2A]/20 px-3 py-1.5 text-[8px] font-semibold text-[#0B3D2A]">
-                  STAFF / TEACHER IDENTITY CARD
-                </div>
-              </CardShell>
-
-              {/* BACK */}
-              <CardShell label="Back">
-                <div className="bg-[#0B5C2E] text-white px-3 py-1.5 text-[10px] font-semibold tracking-wide">
-                  CARD BACK · STAFF
-                </div>
-                <div className="p-3 text-[10px] text-slate-700 space-y-2 leading-snug">
-                  <div>
-                    <p className="font-semibold text-[#0B3D2A] text-[11px] mb-0.5">School address</p>
-                    <p>Nahuta Area, Bayan Filin Sukuwa</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-[#0B3D2A] text-[11px] mb-0.5">School contact</p>
-                    <p>08082436915 · 08130344884 · 09064910587</p>
-                    <p>sarkimudiacademykamba@gmail.com</p>
-                  </div>
-                  {t.phone && (
-                    <div>
-                      <p className="font-semibold text-[#0B3D2A] text-[11px] mb-0.5">Staff phone</p>
-                      <p>{t.phone}</p>
-                    </div>
-                  )}
-                  {t.subjects && (
-                    <div>
-                      <p className="font-semibold text-[#0B3D2A] text-[11px] mb-0.5">Subjects</p>
-                      <p>{t.subjects}</p>
-                    </div>
-                  )}
-                  <div className="border-t border-slate-200 pt-2">
-                    <p className="font-semibold text-[#0B3D2A] text-[11px] mb-0.5">Instructions</p>
-                    <ul className="list-disc pl-3 space-y-0.5 text-slate-600">
-                      <li>This card remains property of the school.</li>
-                      <li>Wear or present while on duty.</li>
-                      <li>Report loss immediately to administration.</li>
-                      <li>If found, please return to the school office.</li>
-                    </ul>
-                  </div>
-                  <p className="text-center text-[9px] text-slate-500 pt-1 italic">Education For a Brighter Tomorrow</p>
-                </div>
-              </CardShell>
+            <div
+              key={t.staffId}
+              className="flex flex-wrap justify-center gap-4 print:gap-3 print:break-inside-avoid"
+            >
+              <FrontCard t={t} />
+              <BackCard t={t} />
             </div>
           ))}
         </div>
