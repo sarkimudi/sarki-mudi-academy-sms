@@ -10,9 +10,7 @@ import {
 import { isDemoExpense } from '@/lib/demo-expense';
 
 const VIEW_ROLES = ['super_admin', 'school_admin', 'staff_admin', 'proprietor'];
-/** Super Admin and Proprietor may record new expenses */
 const EXPENSE_ADD_ROLES = ['super_admin', 'proprietor'];
-/** Only Super Admin may edit or delete existing expenses */
 const EXPENSE_EDIT_ROLES = ['super_admin'];
 
 export async function GET() {
@@ -23,8 +21,6 @@ export async function GET() {
   }
   try {
     let expenses = await listDocuments('expenses');
-
-    // Permanently remove known demo seed rows from Firestore (once)
     const demoRows = expenses.filter((e) => isDemoExpense(e));
     if (demoRows.length > 0) {
       for (const row of demoRows) {
@@ -36,7 +32,6 @@ export async function GET() {
       }
       expenses = expenses.filter((e) => !isDemoExpense(e));
     }
-
     const total = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
     expenses.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     return NextResponse.json({
@@ -53,6 +48,41 @@ export async function GET() {
   }
 }
 
+async function saveOne(
+  sessionUserId: string,
+  row: {
+    date?: string;
+    description?: string;
+    category?: string;
+    amount?: number | string;
+    paymentMethod?: string;
+    vendor?: string;
+    reference?: string;
+    notes?: string;
+  }
+) {
+  const { date, description, category, amount, paymentMethod, vendor, reference, notes } = row;
+  if (!description || amount === undefined || amount === '' || !category) {
+    throw new Error('Missing required fields');
+  }
+  if (isDemoExpense({ description, amount: Number(amount), vendor })) {
+    throw new Error('That description matches old demo data — use a real expense description');
+  }
+  return addDocument('expenses', {
+    date: date || new Date().toISOString().split('T')[0],
+    session: '2025/2026',
+    term: 'First Term',
+    description: String(description).trim(),
+    category,
+    amount: Number(amount),
+    paymentMethod: paymentMethod || 'cash',
+    vendor: vendor || '',
+    reference: reference || '',
+    notes: notes || '',
+    recordedBy: sessionUserId,
+  });
+}
+
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -60,27 +90,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Not allowed to record expenses' }, { status: 403 });
   }
   const body = await req.json();
-  const { date, description, category, amount, paymentMethod, vendor, reference, notes } = body;
-  if (!description || amount === undefined || amount === '' || !category) {
-    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-  }
-  if (isDemoExpense({ description, amount: Number(amount), vendor })) {
-    return NextResponse.json({ error: 'That description matches old demo data — use a real expense description' }, { status: 400 });
-  }
-  try {
-    const result = await addDocument('expenses', {
-      date: date || new Date().toISOString().split('T')[0],
-      session: '2025/2026',
-      term: 'First Term',
-      description: String(description).trim(),
-      category,
-      amount: Number(amount),
-      paymentMethod: paymentMethod || 'cash',
-      vendor: vendor || '',
-      reference: reference || '',
-      notes: notes || '',
-      recordedBy: session.userId,
+
+  if (Array.isArray(body.items)) {
+    if (body.items.length === 0) {
+      return NextResponse.json({ error: 'No expenses to save' }, { status: 400 });
+    }
+    const saved = [];
+    const errors: string[] = [];
+    for (let i = 0; i < body.items.length; i++) {
+      try {
+        const result = await saveOne(session.userId, body.items[i]);
+        saved.push(result.item);
+      } catch (e) {
+        errors.push(`Row ${i + 1}: ${e instanceof Error ? e.message : 'failed'}`);
+      }
+    }
+    if (saved.length === 0) {
+      return NextResponse.json({ error: errors.join('; ') || 'Failed to save' }, { status: 400 });
+    }
+    return NextResponse.json({
+      ok: true,
+      count: saved.length,
+      expenses: saved,
+      errors: errors.length ? errors : undefined,
     });
+  }
+
+  try {
+    const result = await saveOne(session.userId, body);
     return NextResponse.json({ expense: result.item, backend: result.backend });
   } catch (e) {
     console.error(e);
