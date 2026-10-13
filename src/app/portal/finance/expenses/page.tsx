@@ -5,9 +5,33 @@ import { PortalShell } from '@/components/layout/PortalShell';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { SCHOOL } from '@/lib/school';
 import type { UserRole, ExpenseRecord, PaymentMethod } from '@/types';
-import { Plus, X, Wallet, Pencil, Trash2, Printer } from 'lucide-react';
+import { Plus, X, Wallet, Pencil, Trash2, Printer, ListPlus } from 'lucide-react';
 
 const CATEGORIES = ['Teaching Materials', 'Utilities', 'Maintenance', 'Salaries', 'Transport', 'Food', 'Admin', 'Other'];
+
+type Row = {
+  key: string;
+  description: string;
+  category: string;
+  amount: string;
+  method: PaymentMethod;
+  vendor: string;
+  date: string;
+  notes: string;
+};
+
+function emptyRow(): Row {
+  return {
+    key: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    description: '',
+    category: 'Teaching Materials',
+    amount: '',
+    method: 'cash',
+    vendor: '',
+    date: new Date().toISOString().split('T')[0],
+    notes: '',
+  };
+}
 
 export default function ExpensesPage() {
   const router = useRouter();
@@ -20,14 +44,7 @@ export default function ExpensesPage() {
   const [show, setShow] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Teaching Materials');
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState<PaymentMethod>('cash');
-  const [vendor, setVendor] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [notes, setNotes] = useState('');
+  const [rows, setRows] = useState<Row[]>([emptyRow()]);
 
   useEffect(() => {
     fetch('/api/auth/session')
@@ -57,31 +74,30 @@ export default function ExpensesPage() {
   function openAdd() {
     if (!canAdd) return;
     setEditId(null);
-    setDescription('');
-    setCategory('Teaching Materials');
-    setAmount('');
-    setMethod('cash');
-    setVendor('');
-    setDate(new Date().toISOString().split('T')[0]);
-    setNotes('');
+    setRows([emptyRow()]);
     setShow(true);
   }
 
   function openEdit(e: ExpenseRecord) {
     if (!canEdit) return;
     setEditId(e.id);
-    setDescription(e.description || '');
-    setCategory(e.category || 'Other');
-    setAmount(String(e.amount ?? ''));
-    setMethod((e.paymentMethod as PaymentMethod) || 'cash');
-    setVendor(e.vendor || '');
-    setDate(e.date || new Date().toISOString().split('T')[0]);
-    setNotes((e as { notes?: string }).notes || '');
+    setRows([
+      {
+        key: e.id,
+        description: e.description || '',
+        category: e.category || 'Other',
+        amount: String(e.amount ?? ''),
+        method: (e.paymentMethod as PaymentMethod) || 'cash',
+        vendor: e.vendor || '',
+        date: e.date || new Date().toISOString().split('T')[0],
+        notes: (e as { notes?: string }).notes || '',
+      },
+    ]);
     setShow(true);
   }
 
-  function handlePrint() {
-    window.print();
+  function updateRow(key: string, patch: Partial<Row>) {
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
 
   async function save(e: FormEvent) {
@@ -91,21 +107,59 @@ export default function ExpensesPage() {
     setSaving(true);
     setSaveMsg('');
     try {
-      const payload = { description, category, amount, paymentMethod: method, vendor, date, notes };
-      const res = await fetch('/api/expenses', {
-        method: editId ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editId ? { id: editId, ...payload } : payload),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setShow(false);
-        setEditId(null);
-        setSaveMsg('Saved');
-        setTimeout(() => setSaveMsg(''), 2500);
-        load();
+      if (editId) {
+        const r = rows[0];
+        const res = await fetch('/api/expenses', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editId,
+            description: r.description,
+            category: r.category,
+            amount: r.amount,
+            paymentMethod: r.method,
+            vendor: r.vendor,
+            date: r.date,
+            notes: r.notes,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setShow(false);
+          setEditId(null);
+          setSaveMsg('Saved');
+          setTimeout(() => setSaveMsg(''), 2500);
+          load();
+        } else setSaveMsg(data.error || 'Could not save');
       } else {
-        setSaveMsg(data.error || 'Could not save');
+        const items = rows
+          .filter((r) => r.description.trim() && r.amount !== '')
+          .map((r) => ({
+            description: r.description.trim(),
+            category: r.category,
+            amount: r.amount,
+            paymentMethod: r.method,
+            vendor: r.vendor,
+            date: r.date,
+            notes: r.notes,
+          }));
+        if (!items.length) {
+          setSaveMsg('Enter at least one expense with description and amount');
+          setSaving(false);
+          return;
+        }
+        const res = await fetch('/api/expenses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setShow(false);
+          setSaveMsg(data.count > 1 ? `Saved ${data.count} expenses` : 'Saved');
+          setTimeout(() => setSaveMsg(''), 3500);
+          load();
+        } else setSaveMsg(data.error || 'Could not save');
       }
     } finally {
       setSaving(false);
@@ -114,20 +168,12 @@ export default function ExpensesPage() {
 
   async function remove(id: string, label: string) {
     if (!canEdit) return;
-    if (!confirm(`Delete expense “${label}”?`)) return;
-    setSaveMsg('');
-    try {
-      const res = await fetch(`/api/expenses?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (res.ok) {
-        setSaveMsg('Deleted');
-        setTimeout(() => setSaveMsg(''), 2500);
-        load();
-      } else {
-        setSaveMsg(data.error || 'Could not delete');
-      }
-    } catch {
-      setSaveMsg('Could not delete');
+    if (!confirm(`Delete expense "${label}"?`)) return;
+    const res = await fetch(`/api/expenses?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (res.ok) {
+      setSaveMsg('Deleted');
+      setTimeout(() => setSaveMsg(''), 2500);
+      load();
     }
   }
 
@@ -135,16 +181,12 @@ export default function ExpensesPage() {
     return <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-400">Loading...</div>;
   }
 
-  const printedAt = new Date().toLocaleString('en-NG', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+  const printedAt = new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <PortalShell role={session.role} fullName={session.fullName} userId={session.userId} title="School Expenses">
       <div className="space-y-4">
         {saveMsg && <p className="text-sm text-green-700 font-medium no-print">{saveMsg}</p>}
-
         <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center no-print">
           <div className="bg-white rounded-xl border px-5 py-3 flex items-center gap-3">
             <Wallet className="text-rose-600" size={22} />
@@ -154,27 +196,17 @@ export default function ExpensesPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handlePrint}
-              disabled={expenses.length === 0}
-              className="inline-flex items-center gap-2 border border-slate-200 bg-white text-school-navy font-semibold px-4 py-2 rounded-lg text-sm hover:bg-slate-50 disabled:opacity-50"
-            >
+            <button type="button" onClick={() => window.print()} disabled={expenses.length === 0} className="inline-flex items-center gap-2 border bg-white text-school-navy font-semibold px-4 py-2 rounded-lg text-sm disabled:opacity-50">
               <Printer size={18} /> Print
             </button>
             {canAdd && (
-              <button
-                type="button"
-                onClick={openAdd}
-                className="inline-flex items-center gap-2 bg-school-navy text-white font-semibold px-4 py-2 rounded-lg text-sm"
-              >
-                <Plus size={18} /> Add Expense
+              <button type="button" onClick={openAdd} className="inline-flex items-center gap-2 bg-school-navy text-white font-semibold px-4 py-2 rounded-lg text-sm">
+                <ListPlus size={18} /> Add expense(s)
               </button>
             )}
           </div>
         </div>
 
-        {/* Screen table */}
         <div className="bg-white rounded-xl border overflow-hidden no-print">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -186,46 +218,28 @@ export default function ExpensesPage() {
                   <th className="px-4 py-3">Vendor</th>
                   <th className="px-4 py-3 text-right">Amount</th>
                   <th className="px-4 py-3">Method</th>
-                  <th className="px-4 py-3">By</th>
                   {canEdit && <th className="px-4 py-3">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {expenses.length === 0 ? (
                   <tr>
-                    <td colSpan={canEdit ? 8 : 7} className="px-4 py-8 text-center text-slate-400">
-                      No expenses recorded
-                    </td>
+                    <td colSpan={canEdit ? 7 : 6} className="px-4 py-8 text-center text-slate-400">No expenses recorded</td>
                   </tr>
                 ) : (
                   expenses.map((e) => (
-                    <tr key={e.id} className="border-b border-slate-100 hover:bg-slate-50">
+                    <tr key={e.id} className="border-b border-slate-100">
                       <td className="px-4 py-3 text-slate-500">{formatDate(e.date)}</td>
                       <td className="px-4 py-3 font-medium">{e.description}</td>
                       <td className="px-4 py-3">{e.category}</td>
                       <td className="px-4 py-3 text-slate-500">{e.vendor || '–'}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-rose-700">
-                        {formatCurrency(e.amount)}
-                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-rose-700">{formatCurrency(e.amount)}</td>
                       <td className="px-4 py-3 capitalize">{e.paymentMethod?.replace('_', ' ')}</td>
-                      <td className="px-4 py-3 text-xs font-mono text-slate-400">{e.recordedBy}</td>
                       {canEdit && (
                         <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(e)}
-                              className="inline-flex items-center gap-1 text-xs px-2 py-1 border rounded-md hover:bg-slate-50"
-                            >
-                              <Pencil size={12} /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => remove(e.id, e.description)}
-                              className="inline-flex items-center gap-1 text-xs px-2 py-1 border border-rose-200 text-rose-700 rounded-md hover:bg-rose-50"
-                            >
-                              <Trash2 size={12} /> Delete
-                            </button>
+                          <div className="flex gap-1">
+                            <button type="button" onClick={() => openEdit(e)} className="text-xs px-2 py-1 border rounded-md"><Pencil size={12} /></button>
+                            <button type="button" onClick={() => remove(e.id, e.description)} className="text-xs px-2 py-1 border border-rose-200 text-rose-700 rounded-md"><Trash2 size={12} /></button>
                           </div>
                         </td>
                       )}
@@ -235,166 +249,83 @@ export default function ExpensesPage() {
               </tbody>
             </table>
           </div>
-          <div className="px-4 py-2 text-xs text-slate-400 border-t">
-            {expenses.length} expense(s) · Total: {formatCurrency(total)}
-          </div>
         </div>
 
-        {/* Print-only layout */}
         <div className="print-only hidden">
-          <div className="text-center border-b border-slate-800 pb-3 mb-4">
-            <p className="text-lg font-bold tracking-wide">{SCHOOL.name}</p>
-            <p className="text-xs mt-0.5">{SCHOOL.address}</p>
-            <p className="text-xs">
-              {SCHOOL.phones.join(' · ')} · {SCHOOL.email}
-            </p>
-            <p className="text-sm font-semibold mt-3 uppercase tracking-wider">School Expenses</p>
-            <p className="text-xs text-slate-600 mt-1">Printed: {printedAt}</p>
+          <div className="text-center border-b pb-3 mb-4">
+            <p className="text-lg font-bold">{SCHOOL.name}</p>
+            <p className="text-xs">{SCHOOL.address}</p>
+            <p className="text-sm font-semibold mt-2">School Expenses · {printedAt}</p>
           </div>
-
           <table className="w-full text-xs border-collapse">
             <thead>
               <tr>
-                <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">SN</th>
-                <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">Date</th>
-                <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">Description</th>
-                <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">Category</th>
-                <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">Vendor</th>
-                <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-left">Method</th>
-                <th className="border border-slate-400 bg-slate-100 px-2 py-1.5 text-right">Amount (₦)</th>
+                <th className="border px-2 py-1 text-left">Date</th>
+                <th className="border px-2 py-1 text-left">Description</th>
+                <th className="border px-2 py-1 text-left">Category</th>
+                <th className="border px-2 py-1 text-right">Amount</th>
               </tr>
             </thead>
             <tbody>
-              {expenses.map((e, i) => (
+              {expenses.map((e) => (
                 <tr key={e.id}>
-                  <td className="border border-slate-400 px-2 py-1">{i + 1}</td>
-                  <td className="border border-slate-400 px-2 py-1 whitespace-nowrap">{formatDate(e.date)}</td>
-                  <td className="border border-slate-400 px-2 py-1">{e.description}</td>
-                  <td className="border border-slate-400 px-2 py-1">{e.category}</td>
-                  <td className="border border-slate-400 px-2 py-1">{e.vendor || '–'}</td>
-                  <td className="border border-slate-400 px-2 py-1 capitalize">
-                    {e.paymentMethod?.replace('_', ' ') || '–'}
-                  </td>
-                  <td className="border border-slate-400 px-2 py-1 text-right font-medium">
-                    {Number(e.amount || 0).toLocaleString('en-NG')}
-                  </td>
+                  <td className="border px-2 py-1">{formatDate(e.date)}</td>
+                  <td className="border px-2 py-1">{e.description}</td>
+                  <td className="border px-2 py-1">{e.category}</td>
+                  <td className="border px-2 py-1 text-right">{Number(e.amount || 0).toLocaleString('en-NG')}</td>
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={6} className="border border-slate-400 px-2 py-2 text-right font-bold">
-                  Total
-                </td>
-                <td className="border border-slate-400 px-2 py-2 text-right font-bold">
-                  {Number(total || 0).toLocaleString('en-NG')}
-                </td>
-              </tr>
-            </tfoot>
           </table>
-
-          <p className="text-[10px] text-slate-500 mt-6">
-            {expenses.length} expense(s) · {SCHOOL.motto}
-          </p>
         </div>
       </div>
 
       {show && (canAdd || canEdit) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShow(false)} />
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h2 className="text-lg font-bold text-school-navy">{editId ? 'Edit expense' : 'Add Expense'}</h2>
-              <button type="button" onClick={() => setShow(false)}>
-                <X size={20} />
-              </button>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between px-6 py-4 border-b sticky top-0 bg-white">
+              <h2 className="text-lg font-bold text-school-navy">{editId ? 'Edit expense' : 'Add expense(s)'}</h2>
+              <button type="button" onClick={() => setShow(false)}><X size={20} /></button>
             </div>
             <form onSubmit={save} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Description *</label>
-                <input
-                  required
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Category *</label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
+              {!editId && <p className="text-sm text-slate-500">Add one or more rows, then save all at once.</p>}
+              {rows.map((r, idx) => (
+                <div key={r.key} className="border rounded-xl p-4 space-y-3 bg-slate-50/50">
+                  <div className="flex justify-between">
+                    <span className="text-xs font-semibold text-slate-500">Row {idx + 1}</span>
+                    {!editId && rows.length > 1 && (
+                      <button type="button" onClick={() => setRows((p) => p.filter((x) => x.key !== r.key))} className="text-xs text-rose-600">Remove</button>
+                    )}
+                  </div>
+                  <input required placeholder="Description *" value={r.description} onChange={(e) => updateRow(r.key, { description: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm bg-white" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <select value={r.category} onChange={(e) => updateRow(r.key, { category: e.target.value })} className="border rounded-lg px-3 py-2 text-sm bg-white">
+                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                    </select>
+                    <input required type="number" min="0" placeholder="Amount ₦" value={r.amount} onChange={(e) => updateRow(r.key, { amount: e.target.value })} className="border rounded-lg px-3 py-2 text-sm bg-white" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input type="date" value={r.date} onChange={(e) => updateRow(r.key, { date: e.target.value })} className="border rounded-lg px-3 py-2 text-sm bg-white" />
+                    <select value={r.method} onChange={(e) => updateRow(r.key, { method: e.target.value as PaymentMethod })} className="border rounded-lg px-3 py-2 text-sm bg-white">
+                      <option value="cash">Cash</option>
+                      <option value="bank_transfer">Bank Transfer</option>
+                      <option value="pos">POS</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <input placeholder="Vendor" value={r.vendor} onChange={(e) => updateRow(r.key, { vendor: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm bg-white" />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Amount (₦) *</label>
-                  <input
-                    required
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Method</label>
-                  <select
-                    value={method}
-                    onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  >
-                    <option value="cash">Cash</option>
-                    <option value="bank_transfer">Bank Transfer</option>
-                    <option value="pos">POS</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Vendor / Paid to</label>
-                <input
-                  value={vendor}
-                  onChange={(e) => setVendor(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Notes</label>
-                <input
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="flex gap-3">
-                <button type="button" onClick={() => setShow(false)} className="flex-1 border rounded-lg py-2.5 text-sm">
-                  Cancel
+              ))}
+              {!editId && (
+                <button type="button" onClick={() => setRows((p) => [...p, emptyRow()])} className="inline-flex items-center gap-1 text-sm font-semibold text-school-navy">
+                  <Plus size={16} /> Add another row
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex-1 bg-school-navy text-white rounded-lg py-2.5 text-sm font-semibold disabled:opacity-60"
-                >
-                  {saving ? 'Saving...' : editId ? 'Update' : 'Save'}
+              )}
+              <div className="flex gap-3">
+                <button type="button" onClick={() => setShow(false)} className="flex-1 border rounded-lg py-2.5 text-sm">Cancel</button>
+                <button type="submit" disabled={saving} className="flex-1 bg-school-navy text-white rounded-lg py-2.5 text-sm font-semibold disabled:opacity-60">
+                  {saving ? 'Saving...' : editId ? 'Update' : rows.length > 1 ? `Save ${rows.length} expenses` : 'Save'}
                 </button>
               </div>
             </form>
