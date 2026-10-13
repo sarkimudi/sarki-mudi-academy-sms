@@ -33,6 +33,7 @@ function FrontCard({ s }: { s: IdCardStudent }) {
       : s.section === 'islamiyya'
         ? s.islamiyyaClass || s.className
         : s.conventionalClass || s.className;
+  const parentContact = [s.parentName, s.parentPhone || s.phone].filter(Boolean).join(' · ') || '—';
 
   return (
     <div
@@ -45,35 +46,35 @@ function FrontCard({ s }: { s: IdCardStudent }) {
         boxSizing: 'border-box',
       }}
     >
-      <div className="flex items-center gap-2 px-2" style={{ background: MAROON, height: '14mm' }}>
+      <div className="flex items-center gap-2 px-2" style={{ background: MAROON, height: '12mm' }}>
         <img
           src={SCHOOL.logoSmall}
           alt=""
           className="object-contain bg-white rounded-full p-0.5 shrink-0"
-          style={{ width: '10mm', height: '10mm' }}
+          style={{ width: '9mm', height: '9mm' }}
         />
         <div className="min-w-0 flex-1">
-          <p className="font-bold text-white leading-tight truncate" style={{ fontSize: '8pt' }}>
+          <p className="font-bold text-white leading-tight truncate" style={{ fontSize: '7.5pt' }}>
             {SCHOOL.name}
           </p>
-          <p className="text-white/90 leading-tight truncate" style={{ fontSize: '5.5pt' }}>
+          <p className="text-white/90 leading-tight truncate" style={{ fontSize: '5pt' }}>
             {SCHOOL.addressShort}
           </p>
         </div>
         <div
           className="shrink-0 rounded-full flex items-center justify-center text-white font-bold"
-          style={{ width: '7mm', height: '7mm', background: GOLD, fontSize: '6pt' }}
+          style={{ width: '6.5mm', height: '6.5mm', background: GOLD, fontSize: '5.5pt' }}
         >
           ID
         </div>
       </div>
 
-      <div className="flex gap-2 px-2 py-1.5" style={{ height: 'calc(54mm - 14mm - 7mm)' }}>
+      <div className="flex gap-2 px-2 py-1" style={{ height: 'calc(54mm - 12mm - 6.5mm)' }}>
         <div
           className="shrink-0 overflow-hidden bg-slate-100 flex items-center justify-center"
           style={{
-            width: '22mm',
-            height: '28mm',
+            width: '20mm',
+            height: '26mm',
             border: `1.5px solid ${GOLD}`,
             borderRadius: '1.5mm',
           }}
@@ -86,8 +87,8 @@ function FrontCard({ s }: { s: IdCardStudent }) {
             </span>
           )}
         </div>
-        <div className="min-w-0 flex-1 space-y-0.5" style={{ fontSize: '7pt', color: MAROON }}>
-          <p className="font-bold leading-tight" style={{ fontSize: '9pt', color: MAROON }}>
+        <div className="min-w-0 flex-1 space-y-0.5" style={{ fontSize: '6.5pt', color: MAROON }}>
+          <p className="font-bold leading-tight" style={{ fontSize: '8.5pt', color: MAROON }}>
             {s.fullName}
           </p>
           <p>
@@ -103,26 +104,24 @@ function FrontCard({ s }: { s: IdCardStudent }) {
           <p className="capitalize">
             <span style={{ color: '#666' }}>Gender:</span> {s.gender || '—'}
           </p>
-          {s.dateOfBirth ? (
-            <p>
-              <span style={{ color: '#666' }}>DOB:</span> {s.dateOfBirth}
-            </p>
-          ) : null}
+          <p className="leading-tight">
+            <span style={{ color: '#666' }}>Parent:</span> {parentContact}
+          </p>
         </div>
       </div>
 
       <div
         className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-2"
         style={{
-          height: '7mm',
+          height: '6.5mm',
           background: `linear-gradient(90deg, ${MAROON}, #4a1010)`,
           color: GOLD_SOFT,
         }}
       >
-        <span className="font-semibold tracking-wide" style={{ fontSize: '6pt' }}>
+        <span className="font-semibold tracking-wide" style={{ fontSize: '5.5pt' }}>
           STUDENT IDENTITY CARD
         </span>
-        <span style={{ fontSize: '5pt', color: GOLD }}>{SCHOOL.motto}</span>
+        <span style={{ fontSize: '4.5pt', color: GOLD }}>{SCHOOL.motto}</span>
       </div>
     </div>
   );
@@ -159,7 +158,7 @@ function BackCard({ s }: { s: IdCardStudent }) {
         </div>
         <div>
           <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
-            Contact
+            School contact
           </p>
           <p>
             {SCHOOL.phones.join(' · ')} · {SCHOOL.email}
@@ -167,7 +166,7 @@ function BackCard({ s }: { s: IdCardStudent }) {
         </div>
         <div>
           <p className="font-semibold" style={{ color: MAROON, fontSize: '7pt' }}>
-            Emergency / Parent
+            Parent / emergency
           </p>
           <p>
             {s.parentName || 'Parent/Guardian'}: {emergency}
