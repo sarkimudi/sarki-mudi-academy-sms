@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { PortalShell } from '@/components/layout/PortalShell';
 import type { UserRole, ClassRecord, Section } from '@/types';
@@ -42,10 +43,15 @@ export default function ClassesPage() {
   const [classTeacher, setClassTeacher] = useState('');
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
   const [msg, setMsg] = useState('');
+  const [mounted, setMounted] = useState(false);
 
   const canManage = session && ['super_admin', 'school_admin'].includes(session.role);
   const lockedSection = session?.section;
   const viewSection: Section | 'all' = lockedSection || urlSection || 'all';
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     setUrlSection(readUrlSection());
@@ -195,6 +201,118 @@ export default function ClassesPage() {
     await persist(classes.filter((c) => c.id !== id));
   }
 
+  const modal =
+    show && canManage && mounted
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+          >
+            <div className="absolute inset-0 bg-black/45" onClick={() => setShow(false)} aria-hidden />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="class-form-title"
+              className="relative bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-xl flex flex-col max-h-[min(92dvh,100%)] sm:max-h-[min(90dvh,640px)]"
+            >
+              <div className="flex justify-between items-center gap-2 px-5 pt-4 pb-3 shrink-0 border-b border-slate-100">
+                <h2 id="class-form-title" className="font-bold text-school-navy text-lg">
+                  {editId ? 'Edit class' : 'Add class'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShow(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100"
+                  aria-label="Close"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <form onSubmit={save} className="px-5 py-4 space-y-3 overflow-y-auto flex-1 min-h-0 overscroll-contain">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Class name *</label>
+                  <input
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full border rounded-lg px-3 py-2.5 text-sm"
+                    placeholder="e.g. Primary 1"
+                    autoFocus
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Level</label>
+                    <select
+                      value={level}
+                      onChange={(e) => setLevel(e.target.value)}
+                      className="w-full border rounded-lg px-3 py-2.5 text-sm"
+                    >
+                      <option value="nursery">Nursery</option>
+                      <option value="primary">Primary</option>
+                      <option value="junior">Junior</option>
+                      <option value="senior">Senior</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Section</label>
+                    <select
+                      value={classSection}
+                      onChange={(e) => setClassSection(e.target.value as Section)}
+                      disabled={!!lockedSection}
+                      className="w-full border rounded-lg px-3 py-2.5 text-sm disabled:bg-slate-100"
+                    >
+                      <option value="conventional">Conventional</option>
+                      <option value="islamiyya">Islamiyya</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Class teacher</label>
+                  <select
+                    value={classTeacher}
+                    onChange={(e) => setClassTeacher(e.target.value)}
+                    className="w-full border rounded-lg px-3 py-2.5 text-sm"
+                  >
+                    <option value="">\u2014 Select teacher \u2014</option>
+                    {teacherOptions.map((t) => (
+                      <option key={t.staffId} value={t.fullName}>
+                        {t.fullName} ({t.staffId})
+                      </option>
+                    ))}
+                  </select>
+                  {teacherOptions.length === 0 && (
+                    <p className="text-xs text-slate-400 mt-1">No teachers loaded yet \u2014 add teachers first.</p>
+                  )}
+                </div>
+                {editId && (
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Status</label>
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as 'active' | 'inactive')}
+                      className="w-full border rounded-lg px-3 py-2.5 text-sm"
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </div>
+                )}
+                <div className="pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+                  <button
+                    type="submit"
+                    className="w-full bg-school-navy text-white rounded-lg py-3 text-sm font-semibold"
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <PortalShell role={session.role} fullName={session.fullName} userId={session.userId} title={viewSection === 'islamiyya' ? 'Islamiyya classes' : 'Conventional classes'}>
       <div className="space-y-4">
@@ -244,69 +362,7 @@ export default function ClassesPage() {
           ))}
         </div>
       </div>
-
-      {show && canManage && (
-        <div className="fixed inset-0 z-[70] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setShow(false)} />
-          <div
-            className="relative bg-white rounded-2xl shadow-xl w-full max-w-md my-3 sm:my-8 flex flex-col"
-            style={{ maxHeight: 'calc(100dvh - 1.5rem)' }}
-          >
-            <div className="flex justify-between items-center gap-2 px-5 pt-4 pb-2 shrink-0 border-b border-slate-100">
-              <h2 className="font-bold text-school-navy text-lg">{editId ? 'Edit class' : 'Add class'}</h2>
-              <button type="button" onClick={() => setShow(false)} className="p-1 rounded-lg hover:bg-slate-100" aria-label="Close">
-                <X size={20} />
-              </button>
-            </div>
-            <form onSubmit={save} className="px-5 py-4 space-y-3 overflow-y-auto flex-1 min-h-0">
-              <div>
-                <label className="block text-sm font-medium mb-1">Class name *</label>
-                <input required value={name} onChange={(e) => setName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Level</label>
-                  <select value={level} onChange={(e) => setLevel(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
-                    <option value="nursery">Nursery</option>
-                    <option value="primary">Primary</option>
-                    <option value="junior">Junior</option>
-                    <option value="senior">Senior</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Section</label>
-                  <select value={classSection} onChange={(e) => setClassSection(e.target.value as Section)} disabled={!!lockedSection} className="w-full border rounded-lg px-3 py-2 text-sm disabled:bg-slate-100">
-                    <option value="conventional">Conventional</option>
-                    <option value="islamiyya">Islamiyya</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Class teacher</label>
-                <select value={classTeacher} onChange={(e) => setClassTeacher(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
-                  <option value="">\u2014 Select teacher \u2014</option>
-                  {teacherOptions.map((t) => (
-                    <option key={t.staffId} value={t.fullName}>{t.fullName} ({t.staffId})</option>
-                  ))}
-                </select>
-                {teacherOptions.length === 0 && (
-                  <p className="text-xs text-slate-400 mt-1">No teachers loaded yet \u2014 add teachers first.</p>
-                )}
-              </div>
-              {editId && (
-                <div>
-                  <label className="block text-sm font-medium mb-1">Status</label>
-                  <select value={status} onChange={(e) => setStatus(e.target.value as any)} className="w-full border rounded-lg px-3 py-2 text-sm">
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
-                </div>
-              )}
-              <button type="submit" className="w-full bg-school-navy text-white rounded-lg py-2.5 text-sm font-semibold">Save</button>
-            </form>
-          </div>
-        </div>
-      )}
+      {modal}
     </PortalShell>
   );
 }
