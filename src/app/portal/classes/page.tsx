@@ -6,7 +6,8 @@ import { PortalShell } from '@/components/layout/PortalShell';
 import type { UserRole, ClassRecord, Section } from '@/types';
 import { School, Plus, Pencil, Trash2, X } from 'lucide-react';
 
-const SEED: ClassRecord[] = [
+/** Optional starter list — only applied when user clicks "Load default classes". Never auto-written. */
+const DEFAULT_CLASSES: ClassRecord[] = [
   { id: 'c1', name: 'Nursery 1', section: 'conventional', level: 'nursery', classTeacher: '\u2014', studentCount: 0, status: 'active' },
   { id: 'c2', name: 'Nursery 2', section: 'conventional', level: 'nursery', classTeacher: '\u2014', studentCount: 0, status: 'active' },
   { id: 'c3', name: 'Nursery 3', section: 'conventional', level: 'nursery', classTeacher: '\u2014', studentCount: 0, status: 'active' },
@@ -31,9 +32,10 @@ function readUrlSection(): Section | null {
 export default function ClassesPage() {
   const router = useRouter();
   const [session, setSession] = useState<{ userId: string; role: UserRole; fullName: string; section?: Section } | null>(null);
-  const [classes, setClasses] = useState<ClassRecord[]>(SEED);
+  const [classes, setClasses] = useState<ClassRecord[]>([]);
   const [teachers, setTeachers] = useState<TeacherOpt[]>([]);
   const [backend, setBackend] = useState('');
+  const [loading, setLoading] = useState(true);
   const [urlSection, setUrlSection] = useState<Section | null>(null);
   const [show, setShow] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export default function ClassesPage() {
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
   const [msg, setMsg] = useState('');
   const [mounted, setMounted] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const canManage = session && ['super_admin', 'school_admin'].includes(session.role);
   const lockedSection = session?.section;
@@ -66,10 +69,13 @@ export default function ClassesPage() {
     fetch('/api/auth/session')
       .then((r) => r.json())
       .then(async (d) => {
-        if (!d.authenticated) router.replace('/login');
-        else {
-          setSession(d);
-          if (d.section) setClassSection(d.section);
+        if (!d.authenticated) {
+          router.replace('/login');
+          return;
+        }
+        setSession(d);
+        if (d.section) setClassSection(d.section);
+        try {
           const [cres, tres] = await Promise.all([
             fetch('/api/school-data?resource=classes'),
             fetch('/api/school-data?resource=teachers'),
@@ -77,45 +83,24 @@ export default function ClassesPage() {
           const cdata = await cres.json();
           const tdata = await tres.json();
           setBackend(cdata.backend || '');
-          if (Array.isArray(cdata.items) && cdata.items.length > 0) {
-            setClasses(cdata.items as ClassRecord[]);
-          } else if (['super_admin', 'school_admin'].includes(d.role)) {
-            await persist(SEED);
-            setClasses(SEED);
-          }
+          // Never re-seed. Empty list means empty — deleted classes stay gone.
+          setClasses(Array.isArray(cdata.items) ? (cdata.items as ClassRecord[]) : []);
           if (Array.isArray(tdata.items)) {
             setTeachers(
-              tdata.items.map((t: any) => ({
-                staffId: t.staffId || t.id,
-                fullName: t.fullName,
+              tdata.items.map((t: { staffId?: string; id?: string; fullName?: string; section?: string }) => ({
+                staffId: t.staffId || t.id || '',
+                fullName: t.fullName || '',
                 section: t.section,
               }))
             );
           }
+        } catch {
+          setClasses([]);
         }
+        setLoading(false);
       })
       .catch(() => router.replace('/login'));
   }, [router]);
-
-  async function persist(list: ClassRecord[]) {
-    setClasses(list);
-    try {
-      const res = await fetch('/api/school-data', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resource: 'classes', items: list }),
-      });
-      const data = await res.json();
-      setBackend(data.backend || '');
-      if (!res.ok) setMsg(data.error || 'Could not save');
-      else {
-        setMsg(data.backend === 'firestore' ? 'Saved permanently' : 'Saved (check Firebase)');
-        setTimeout(() => setMsg(''), 2500);
-      }
-    } catch {
-      setMsg('Could not save');
-    }
-  }
 
   if (!session) {
     return <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-400">Loading...</div>;
@@ -127,10 +112,24 @@ export default function ClassesPage() {
         <div className="max-w-lg mx-auto space-y-4 py-10">
           <p className="text-center text-slate-600">Choose a section</p>
           <div className="grid sm:grid-cols-2 gap-4">
-            <button type="button" onClick={() => { router.push('/portal/classes?section=conventional'); setUrlSection('conventional'); }} className="bg-white border rounded-xl p-6 text-left hover:border-school-navy">
+            <button
+              type="button"
+              onClick={() => {
+                router.push('/portal/classes?section=conventional');
+                setUrlSection('conventional');
+              }}
+              className="bg-white border rounded-xl p-6 text-left hover:border-school-navy"
+            >
               <p className="font-bold text-school-navy text-lg">Conventional</p>
             </button>
-            <button type="button" onClick={() => { router.push('/portal/classes?section=islamiyya'); setUrlSection('islamiyya'); }} className="bg-white border rounded-xl p-6 text-left hover:border-school-navy">
+            <button
+              type="button"
+              onClick={() => {
+                router.push('/portal/classes?section=islamiyya');
+                setUrlSection('islamiyya');
+              }}
+              className="bg-white border rounded-xl p-6 text-left hover:border-school-navy"
+            >
               <p className="font-bold text-school-navy text-lg">Islamiyya</p>
             </button>
           </div>
@@ -163,42 +162,126 @@ export default function ClassesPage() {
     setName(c.name);
     setLevel(c.level);
     setClassSection(c.section);
-    setClassTeacher(c.classTeacher || '');
+    setClassTeacher(c.classTeacher === '\u2014' ? '' : c.classTeacher || '');
     setStatus(c.status);
     setShow(true);
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!canManage) return;
-    let next: ClassRecord[];
-    if (editId) {
-      next = classes.map((c) =>
-        c.id === editId
-          ? { ...c, name: name.trim(), level, section: classSection, classTeacher: classTeacher.trim() || undefined, status }
-          : c
-      );
-    } else {
-      next = [
-        ...classes,
-        {
-          id: 'c' + Date.now(),
-          name: name.trim(),
+    if (!canManage || busy) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      if (editId) {
+        const prev = classes.find((c) => c.id === editId);
+        const item: ClassRecord = {
+          ...(prev || { id: editId, studentCount: 0 }),
+          id: editId,
+          name: trimmed,
           level,
           section: classSection,
-          classTeacher: classTeacher.trim() || undefined,
-          studentCount: 0,
+          classTeacher: classTeacher.trim() || '\u2014',
           status,
-        },
-      ];
+        };
+        const res = await fetch('/api/school-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resource: 'classes', action: 'update', id: editId, item }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not update');
+        setClasses((list) => list.map((c) => (c.id === editId ? item : c)));
+        setBackend(data.backend || backend);
+        setMsg('Updated');
+      } else {
+        const id = 'c' + Date.now();
+        const item: ClassRecord = {
+          id,
+          name: trimmed,
+          level,
+          section: classSection,
+          classTeacher: classTeacher.trim() || '\u2014',
+          studentCount: 0,
+          status: 'active',
+        };
+        const res = await fetch('/api/school-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resource: 'classes', action: 'add', item }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not save');
+        const saved = (data.item as ClassRecord) || item;
+        setClasses((list) => [saved, ...list]);
+        setBackend(data.backend || backend);
+        setMsg('Saved');
+      }
+      setShow(false);
+      setTimeout(() => setMsg(''), 2500);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not save');
     }
-    setShow(false);
-    await persist(next);
+    setBusy(false);
   }
 
-  async function remove(id: string) {
-    if (!canManage || !confirm('Delete this class?')) return;
-    await persist(classes.filter((c) => c.id !== id));
+  async function remove(id: string, label: string) {
+    if (!canManage || busy) return;
+    if (!confirm(`Delete class "${label}"? This cannot be undone.`)) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      // Real Firestore delete — not upsert of remaining rows
+      const res = await fetch('/api/school-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resource: 'classes', action: 'delete', id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not delete');
+      setClasses((list) => list.filter((c) => c.id !== id));
+      setBackend(data.backend || backend);
+      setMsg('Deleted');
+      setTimeout(() => setMsg(''), 2500);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not delete');
+    }
+    setBusy(false);
+  }
+
+  async function loadDefaults() {
+    if (!canManage || busy) return;
+    if (!confirm('Add the standard Nursery / Primary / Islamiyya classes? Existing classes are kept.')) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const existingNames = new Set(classes.map((c) => c.name.toLowerCase()));
+      const toAdd = DEFAULT_CLASSES.filter((c) => !existingNames.has(c.name.toLowerCase()));
+      if (toAdd.length === 0) {
+        setMsg('Default classes already present');
+        setBusy(false);
+        setTimeout(() => setMsg(''), 2500);
+        return;
+      }
+      const added: ClassRecord[] = [];
+      for (const item of toAdd) {
+        const res = await fetch('/api/school-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resource: 'classes', action: 'add', item }),
+        });
+        const data = await res.json();
+        if (res.ok) added.push((data.item as ClassRecord) || item);
+      }
+      setClasses((list) => [...added, ...list]);
+      setMsg(`Added ${added.length} class(es)`);
+      setTimeout(() => setMsg(''), 3000);
+    } catch {
+      setMsg('Could not add defaults');
+    }
+    setBusy(false);
   }
 
   const modal =
@@ -301,9 +384,10 @@ export default function ClassesPage() {
                 <div className="pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                   <button
                     type="submit"
-                    className="w-full bg-school-navy text-white rounded-lg py-3 text-sm font-semibold"
+                    disabled={busy}
+                    className="w-full bg-school-navy text-white rounded-lg py-3 text-sm font-semibold disabled:opacity-60"
                   >
-                    Save
+                    {busy ? 'Saving\u2026' : 'Save'}
                   </button>
                 </div>
               </form>
@@ -314,9 +398,24 @@ export default function ClassesPage() {
       : null;
 
   return (
-    <PortalShell role={session.role} fullName={session.fullName} userId={session.userId} title={viewSection === 'islamiyya' ? 'Islamiyya classes' : 'Conventional classes'}>
+    <PortalShell
+      role={session.role}
+      fullName={session.fullName}
+      userId={session.userId}
+      title={viewSection === 'islamiyya' ? 'Islamiyya classes' : 'Conventional classes'}
+    >
       <div className="space-y-4">
-        {msg && <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">{msg}</p>}
+        {msg && (
+          <p
+            className={`text-sm rounded-lg px-3 py-2 border ${
+              /could not|fail|error/i.test(msg)
+                ? 'text-red-700 bg-red-50 border-red-100'
+                : 'text-green-700 bg-green-50 border-green-100'
+            }`}
+          >
+            {msg}
+          </p>
+        )}
         {backend && (
           <p className="text-xs text-slate-400">
             Storage: {backend === 'firestore' ? 'Permanent (Firestore)' : 'Temporary \u2014 check Firebase'}
@@ -330,37 +429,94 @@ export default function ClassesPage() {
             <School className="text-school-navy" size={22} />
             <div>
               <p className="text-xs text-slate-500">Classes \u00b7 Students</p>
-              <p className="text-xl font-bold text-school-navy">{filtered.length} \u00b7 {totalStudents}</p>
+              <p className="text-xl font-bold text-school-navy">
+                {loading ? '\u2026' : (
+                  <>
+                    {filtered.length} \u00b7 {totalStudents}
+                  </>
+                )}
+              </p>
             </div>
           </div>
           {canManage && (
-            <button type="button" onClick={openAdd} className="inline-flex items-center gap-2 bg-school-navy text-white font-semibold px-4 py-2 rounded-lg text-sm">
-              <Plus size={18} /> Add class
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {classes.length === 0 && !loading && (
+                <button
+                  type="button"
+                  onClick={loadDefaults}
+                  disabled={busy}
+                  className="inline-flex items-center gap-2 border border-school-navy text-school-navy font-semibold px-4 py-2 rounded-lg text-sm disabled:opacity-60"
+                >
+                  Load default classes
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openAdd}
+                className="inline-flex items-center gap-2 bg-school-navy text-white font-semibold px-4 py-2 rounded-lg text-sm"
+              >
+                <Plus size={18} /> Add class
+              </button>
+            </div>
           )}
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((c) => (
-            <div key={c.id} className="bg-white rounded-xl border p-5">
-              <div className="flex justify-between items-start gap-2">
-                <h3 className="font-bold text-school-navy text-lg">{c.name}</h3>
-                <span className={`text-xs px-2 py-0.5 rounded-full capitalize ${c.section === 'islamiyya' ? 'bg-indigo-100 text-indigo-700' : 'bg-sky-100 text-sky-700'}`}>{c.section}</span>
-              </div>
-              <p className="text-sm text-slate-500 mt-1 capitalize">{c.level}</p>
-              <div className="mt-3 text-sm space-y-1">
-                <p><span className="text-slate-400">Class teacher:</span> {c.classTeacher || '\u2014'}</p>
-                <p><span className="text-slate-400">Status:</span> <span className={c.status === 'active' ? 'text-green-700' : 'text-slate-500'}>{c.status}</span></p>
-              </div>
-              {canManage && (
-                <div className="mt-3 flex gap-2">
-                  <button type="button" onClick={() => openEdit(c)} className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 border rounded-md hover:bg-slate-50"><Pencil size={12} /> Edit</button>
-                  <button type="button" onClick={() => remove(c.id)} className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 border rounded-md hover:bg-red-50 text-red-600"><Trash2 size={12} /> Delete</button>
+        {loading ? (
+          <p className="text-sm text-slate-400 py-8 text-center">Loading classes\u2026</p>
+        ) : filtered.length === 0 ? (
+          <div className="bg-white border rounded-xl p-8 text-center text-slate-500 text-sm">
+            No classes in this section yet.
+            {canManage && (
+              <p className="mt-2">Use <strong>Add class</strong> or <strong>Load default classes</strong>.</p>
+            )}
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filtered.map((c) => (
+              <div key={c.id} className="bg-white rounded-xl border p-5">
+                <div className="flex justify-between items-start gap-2">
+                  <h3 className="font-bold text-school-navy text-lg">{c.name}</h3>
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full capitalize ${
+                      c.section === 'islamiyya' ? 'bg-indigo-100 text-indigo-700' : 'bg-sky-100 text-sky-700'
+                    }`}
+                  >
+                    {c.section}
+                  </span>
                 </div>
-              )}
-            </div>
-          ))}
-        </div>
+                <p className="text-sm text-slate-500 mt-1 capitalize">{c.level}</p>
+                <div className="mt-3 text-sm space-y-1">
+                  <p>
+                    <span className="text-slate-400">Class teacher:</span> {c.classTeacher || '\u2014'}
+                  </p>
+                  <p>
+                    <span className="text-slate-400">Status:</span>{' '}
+                    <span className={c.status === 'active' ? 'text-green-700' : 'text-slate-500'}>{c.status}</span>
+                  </p>
+                </div>
+                {canManage && (
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(c)}
+                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 border rounded-md hover:bg-slate-50"
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => remove(c.id, c.name)}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 border rounded-md hover:bg-red-50 text-red-600 disabled:opacity-50"
+                    >
+                      <Trash2 size={12} /> Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {modal}
     </PortalShell>
