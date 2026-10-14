@@ -6,16 +6,16 @@ import type { UserRole, ClassRecord, Section } from '@/types';
 import { School, Plus, Pencil, Trash2, X } from 'lucide-react';
 
 const SEED: ClassRecord[] = [
-  { id: 'c1', name: 'Nursery 1', section: 'conventional', level: 'nursery', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'c2', name: 'Nursery 2', section: 'conventional', level: 'nursery', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'c3', name: 'Nursery 3', section: 'conventional', level: 'nursery', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'c4', name: 'Primary 1', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'c5', name: 'Primary 2', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'c6', name: 'Primary 3', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'c7', name: 'Primary 4', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'c8', name: 'Primary 5', section: 'conventional', level: 'primary', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'i1', name: 'Islamiyya Junior', section: 'islamiyya', level: 'junior', classTeacher: '—', studentCount: 0, status: 'active' },
-  { id: 'i2', name: 'Islamiyya Senior', section: 'islamiyya', level: 'senior', classTeacher: '—', studentCount: 0, status: 'active' },
+  { id: 'c1', name: 'Nursery 1', section: 'conventional', level: 'nursery', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'c2', name: 'Nursery 2', section: 'conventional', level: 'nursery', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'c3', name: 'Nursery 3', section: 'conventional', level: 'nursery', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'c4', name: 'Primary 1', section: 'conventional', level: 'primary', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'c5', name: 'Primary 2', section: 'conventional', level: 'primary', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'c6', name: 'Primary 3', section: 'conventional', level: 'primary', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'c7', name: 'Primary 4', section: 'conventional', level: 'primary', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'c8', name: 'Primary 5', section: 'conventional', level: 'primary', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'i1', name: 'Islamiyya Junior', section: 'islamiyya', level: 'junior', classTeacher: '\u2014', studentCount: 0, status: 'active' },
+  { id: 'i2', name: 'Islamiyya Senior', section: 'islamiyya', level: 'senior', classTeacher: '\u2014', studentCount: 0, status: 'active' },
 ];
 
 type TeacherOpt = { staffId: string; fullName: string; section?: string };
@@ -201,18 +201,18 @@ export default function ClassesPage() {
         {msg && <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">{msg}</p>}
         {backend && (
           <p className="text-xs text-slate-400">
-            Storage: {backend === 'firestore' ? 'Permanent (Firestore)' : 'Temporary — check Firebase'}
+            Storage: {backend === 'firestore' ? 'Permanent (Firestore)' : 'Temporary \u2014 check Firebase'}
           </p>
         )}
         {!canManage && (
-          <p className="text-xs text-slate-500">View only — contact management to change classes.</p>
+          <p className="text-xs text-slate-500">View only \u2014 contact management to change classes.</p>
         )}
         <div className="flex flex-wrap gap-3 items-center justify-between">
           <div className="bg-white rounded-xl border px-5 py-3 flex items-center gap-3">
             <School className="text-school-navy" size={22} />
             <div>
-              <p className="text-xs text-slate-500">Classes · Students</p>
-              <p className="text-xl font-bold text-school-navy">{filtered.length} · {totalStudents}</p>
+              <p className="text-xs text-slate-500">Classes \u00b7 Students</p>
+              <p className="text-xl font-bold text-school-navy">{filtered.length} \u00b7 {totalStudents}</p>
             </div>
           </div>
           {canManage && (
@@ -231,7 +231,7 @@ export default function ClassesPage() {
               </div>
               <p className="text-sm text-slate-500 mt-1 capitalize">{c.level}</p>
               <div className="mt-3 text-sm space-y-1">
-                <p><span className="text-slate-400">Class teacher:</span> {c.classTeacher || '—'}</p>
+                <p><span className="text-slate-400">Class teacher:</span> {c.classTeacher || '\u2014'}</p>
                 <p><span className="text-slate-400">Status:</span> <span className={c.status === 'active' ? 'text-green-700' : 'text-slate-500'}>{c.status}</span></p>
               </div>
               {canManage && (
@@ -246,14 +246,19 @@ export default function ClassesPage() {
       </div>
 
       {show && canManage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[70] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShow(false)} />
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
-            <div className="flex justify-between">
+          <div
+            className="relative bg-white rounded-2xl shadow-xl w-full max-w-md my-3 sm:my-8 flex flex-col"
+            style={{ maxHeight: 'calc(100dvh - 1.5rem)' }}
+          >
+            <div className="flex justify-between items-center gap-2 px-5 pt-4 pb-2 shrink-0 border-b border-slate-100">
               <h2 className="font-bold text-school-navy text-lg">{editId ? 'Edit class' : 'Add class'}</h2>
-              <button type="button" onClick={() => setShow(false)}><X size={20} /></button>
+              <button type="button" onClick={() => setShow(false)} className="p-1 rounded-lg hover:bg-slate-100" aria-label="Close">
+                <X size={20} />
+              </button>
             </div>
-            <form onSubmit={save} className="space-y-3">
+            <form onSubmit={save} className="px-5 py-4 space-y-3 overflow-y-auto flex-1 min-h-0">
               <div>
                 <label className="block text-sm font-medium mb-1">Class name *</label>
                 <input required value={name} onChange={(e) => setName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
@@ -279,13 +284,13 @@ export default function ClassesPage() {
               <div>
                 <label className="block text-sm font-medium mb-1">Class teacher</label>
                 <select value={classTeacher} onChange={(e) => setClassTeacher(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
-                  <option value="">— Select teacher —</option>
+                  <option value="">\u2014 Select teacher \u2014</option>
                   {teacherOptions.map((t) => (
                     <option key={t.staffId} value={t.fullName}>{t.fullName} ({t.staffId})</option>
                   ))}
                 </select>
                 {teacherOptions.length === 0 && (
-                  <p className="text-xs text-slate-400 mt-1">No teachers loaded yet — add teachers first.</p>
+                  <p className="text-xs text-slate-400 mt-1">No teachers loaded yet \u2014 add teachers first.</p>
                 )}
               </div>
               {editId && (
