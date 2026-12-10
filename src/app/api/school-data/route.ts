@@ -21,7 +21,22 @@ import type { Section, UserRole } from '@/types';
 
 const WRITE_ROLES = ['super_admin', 'school_admin', 'staff_admin'];
 const EDIT_ROLES = ['super_admin', 'school_admin', 'staff_admin'];
-const ALL = ['students', 'classes', 'fees', 'settings', 'expenses', 'payments', 'teachers', 'staff'];
+/** All resources the school-data API may read/write. Keep in sync with school-data.ts */
+const ALL = [
+  'students',
+  'classes',
+  'fees',
+  'settings',
+  'expenses',
+  'payments',
+  'teachers',
+  'staff',
+  'results',
+  'staff_attendance',
+  'duty',
+  'duty_settings',
+  'subjects',
+];
 
 function canEditResource(role: string, resource: string): boolean {
   if (resource === 'payments') return role === 'super_admin';
