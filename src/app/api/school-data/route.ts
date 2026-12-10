@@ -97,6 +97,23 @@ function studentLooksDemo(s: Record<string, unknown>): boolean {
   );
 }
 
+function personLooksDemo(name: string, id?: string): boolean {
+  const n = (name || '').trim().toLowerCase();
+  if (!n) return true;
+  if (
+    /\b(demo teacher|demo student|john doe|jane doe|sample student|test student|student name|aisha yusuf|ibrahim musa|fatima abubakar|suleiman bello|security guard [ab]|cleaner a|office assistant|headmaster — conventional|headmaster — islamiyya|school admin officer|school accountant)\b/i.test(
+      n
+    )
+  )
+    return true;
+  if (/\bdemo\b|placeholder|fake staff|test staff/.test(n)) return true;
+  const sid = String(id || '').toUpperCase();
+  if (/^SMA\/STF\/00(0[1-9]|10)$/.test(sid)) return true;
+  if (/^SMA\/STF\/00(1[7-9]|2[1-5])$/.test(sid)) return true;
+  if (sid === 'SMA/HM/C' || sid === 'SMA/HM/I' || sid === 'SMA/ADM/001' || sid === 'SMA/ACC/001') return true;
+  return false;
+}
+
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -125,6 +142,11 @@ export async function GET(req: NextRequest) {
       if (resource === 'expenses') {
         items = items.filter((e) => !isDemoExpense(e));
       }
+      if (resource === 'teachers' || resource === 'staff') {
+        items = items.filter(
+          (t) => !personLooksDemo(String(t.fullName || ''), String(t.staffId || t.id || ''))
+        );
+      }
       // GET is read-only — never ensureTeacherLogins / write here
       return NextResponse.json({
         resource,
@@ -151,8 +173,50 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const resource = body.resource as SchoolResource;
 
-  // Super Admin only: explicit demo purge (never automatic full wipe)
+  // Super Admin only: explicit demo / seed purge (never automatic full wipe)
   if (body.action === 'purge_demo' && session.role === 'super_admin') {
+    const DEFAULT_SUBJECT_IDS = new Set([
+      's-math',
+      's-eng',
+      's-sci',
+      's-ss',
+      's-hau',
+      's-is',
+      's-comp',
+      's-quran',
+      's-ar',
+      's-fiqh',
+      's-hadith',
+      's-tawheed',
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+      '10',
+      '11',
+      '12',
+    ]);
+    const DEFAULT_SUBJECT_NAMES = new Set([
+      'mathematics',
+      'english',
+      'basic science',
+      'social studies',
+      'hausa',
+      'islamic studies',
+      'computer',
+      "qur'an",
+      'quran',
+      'arabic',
+      'fiqh',
+      'hadith',
+      'tawheed',
+    ]);
+
     const students = await listDocuments('students');
     const cleanedStudents = students.filter((s) => !studentLooksDemo(s));
     const demoIds = students.filter((s) => studentLooksDemo(s)).map((s) => String(s.id));
@@ -196,6 +260,49 @@ export async function POST(req: NextRequest) {
       /* empty */
     }
 
+    let subjectsPurged = 0;
+    try {
+      const subjects = await listDocuments('subjects');
+      for (const s of subjects) {
+        const id = String(s.id || '');
+        const name = String(s.name || '').trim().toLowerCase();
+        if (DEFAULT_SUBJECT_IDS.has(id) || DEFAULT_SUBJECT_NAMES.has(name)) {
+          await deleteDocument('subjects', id);
+          subjectsPurged += 1;
+        }
+      }
+    } catch {
+      /* empty */
+    }
+
+    let teachersPurged = 0;
+    try {
+      const teachers = await listDocuments('teachers');
+      for (const t of teachers) {
+        const id = String(t.staffId || t.id || '');
+        if (personLooksDemo(String(t.fullName || ''), id)) {
+          await deleteDocument('teachers', id);
+          teachersPurged += 1;
+        }
+      }
+    } catch {
+      /* empty */
+    }
+
+    let staffPurged = 0;
+    try {
+      const staff = await listDocuments('staff');
+      for (const s of staff) {
+        const id = String(s.staffId || s.id || '');
+        if (personLooksDemo(String(s.fullName || ''), id)) {
+          await deleteDocument('staff', id);
+          staffPurged += 1;
+        }
+      }
+    } catch {
+      /* empty */
+    }
+
     return NextResponse.json({
       ok: true,
       studentsBefore: students.length,
@@ -203,6 +310,9 @@ export async function POST(req: NextRequest) {
       studentsRemoved: students.length - cleanedStudents.length,
       resultsRemoved: resultsPurged,
       expensesRemoved: expensesPurged,
+      subjectsRemoved: subjectsPurged,
+      teachersRemoved: teachersPurged,
+      staffRemoved: staffPurged,
     });
   }
 
@@ -235,9 +345,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'update' && isListResource(resource) && body.id) {
-      // Teachers may update students (add-to-class / edit name); other resources stay admin-only
-      const teacherMayEditStudent =
-        session.role === 'teacher' && resource === 'students';
+      const teacherMayEditStudent = session.role === 'teacher' && resource === 'students';
       if (!canEditResource(session.role, resource) && !teacherMayEditStudent) {
         return NextResponse.json(
           {
@@ -289,7 +397,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result);
     }
 
-    // Full replace — Super Admin only, and must be explicit
     if (body.action === 'replace' && isListResource(resource)) {
       if (session.role !== 'super_admin') {
         return NextResponse.json({ error: 'Only Super Admin can replace entire lists' }, { status: 403 });
@@ -308,7 +415,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result);
     }
 
-    // Default when items[] sent: UPSERT only (never delete missing rows)
     if (isListResource(resource) && Array.isArray(body.items)) {
       if (resource === 'payments' && session.role !== 'super_admin') {
         return NextResponse.json({ error: 'Only Super Admin can bulk-save payments' }, { status: 403 });
