@@ -27,7 +27,10 @@ export type SchoolResource =
   | 'staff_attendance'
   | 'duty'
   | 'duty_settings'
-  | 'subjects';
+  | 'subjects'
+  | 'timetable'
+  | 'announcements'
+  | 'student_attendance';
 
 export type ListResource =
   | 'students'
@@ -39,7 +42,10 @@ export type ListResource =
   | 'results'
   | 'staff_attendance'
   | 'duty'
-  | 'subjects';
+  | 'subjects'
+  | 'timetable'
+  | 'announcements'
+  | 'student_attendance';
 export type SingletonResource = 'fees' | 'settings' | 'duty_settings';
 
 const COLLECTION: Record<SchoolResource, string> = {
@@ -56,6 +62,9 @@ const COLLECTION: Record<SchoolResource, string> = {
   duty: 'school_duty',
   duty_settings: 'school_duty_settings',
   subjects: 'school_subjects',
+  timetable: 'school_timetable',
+  announcements: 'school_announcements',
+  student_attendance: 'school_student_attendance',
 };
 
 const SINGLE_DOC: Partial<Record<SchoolResource, string>> = {
@@ -75,6 +84,9 @@ const LIST_RESOURCES: ListResource[] = [
   'staff_attendance',
   'duty',
   'subjects',
+  'timetable',
+  'announcements',
+  'student_attendance',
 ];
 const SINGLE_RESOURCES: SingletonResource[] = ['fees', 'settings', 'duty_settings'];
 
@@ -95,6 +107,9 @@ const memory: Record<string, unknown> = {
   duty: null,
   duty_settings: null,
   subjects: null,
+  timetable: null,
+  announcements: null,
+  student_attendance: null,
 };
 
 export function encodeDocId(id: string): string {
